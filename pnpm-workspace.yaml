@@ -1,3 +1,10 @@
+# Install scripts are denied unless listed as true here: a supply-chain guard.
 allowBuilds:
+  # esbuild's postinstall checks its platform binary (used by drizzle-kit and tsx).
+  esbuild: true
+  # Not needed: optional native speed-ups and Docker-over-SSH support.
   sharp: false
   unrs-resolver: false
+  cpu-features: false
+  ssh2: false
+  protobufjs: false
