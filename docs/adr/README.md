@@ -8,4 +8,6 @@
 | [0004](0004-postgres-provider.md)             | Neon Free Postgres; app role created by SQL, never by the console          | Accepted |
 | [0005](0005-sync-model.md)                    | Own event log, durable outbox, gapless per-group sequence, pull by cursor  | Accepted |
 
+| [0006](0006-design-direction.md) | Design direction "Jaali": calm, precise, mono amounts, lattice texture | Accepted |
+
 Every option considered had to be **free** (a project constraint).
