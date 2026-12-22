@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "hisaab",
   "version": "0.1.0",
   "private": true,
@@ -16,6 +16,7 @@
     "test": "vitest run --project unit",
     "test:watch": "vitest --project unit",
     "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/db/migrate.ts",
     "db:provision-app": "tsx scripts/db/provision-app-login.ts"
@@ -29,6 +30,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@testcontainers/postgresql": "^12.2.3",
     "@types/node": "^24.19.5",
