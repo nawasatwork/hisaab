@@ -1,7 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -41,3 +41,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# test output
+/playwright-report/
+/test-results/
+/.lighthouseci/
+
+# cloudflare worker local state
+/realtime/.wrangler/
+/realtime/.dev.vars
+
+/realtime/worker-configuration.d.ts
