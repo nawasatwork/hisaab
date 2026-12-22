@@ -1,4 +1,4 @@
-﻿# Local development database. `docker compose up -d`, then `pnpm db:migrate && pnpm db:provision-app`.
+# Local development database. `docker compose up -d`, then `pnpm db:migrate && pnpm db:provision-app`.
 # Postgres 17 to match the Neon default we deploy to.
 services:
   postgres:
