@@ -4,6 +4,22 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
 
 /**
+ * The OWNER connection used for migrations and provisioning, in order of
+ * preference:
+ *   1. MIGRATION_DATABASE_URL: explicit override;
+ *   2. DATABASE_URL_UNPOOLED: injected by the Neon–Vercel integration. DDL
+ *      belongs on a direct connection, not through the pooler;
+ *   3. DATABASE_URL: locally and in CI it already holds owner credentials.
+ */
+export function ownerDatabaseUrl(env: Record<string, string | undefined>): string {
+  const url = env.MIGRATION_DATABASE_URL || env.DATABASE_URL_UNPOOLED || env.DATABASE_URL;
+  if (!url) {
+    throw new Error("Set MIGRATION_DATABASE_URL, DATABASE_URL_UNPOOLED or DATABASE_URL.");
+  }
+  return url;
+}
+
+/**
  * Apply every pending migration in /drizzle, connected as the schema owner.
  *
  * Shared by the CLI (scripts/db/migrate.ts), CI and the integration tests, so

@@ -87,9 +87,9 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 20
     env:
-      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hisaab
+      # Owner credentials, like the Neon integration injects. The app swaps them for hisaab_app's.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hisaab
       APP_DB_PASSWORD: ci-only-app-password-not-secret
-      DATABASE_URL: postgresql://hisaab_app:ci-only-app-password-not-secret@localhost:5432/hisaab
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

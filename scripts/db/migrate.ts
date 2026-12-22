@@ -1,15 +1,12 @@
-// Usage: pnpm db:migrate   (needs MIGRATION_DATABASE_URL: the owner connection)
-import { runMigrations } from "../../src/db/migrate";
+// Usage: pnpm db:migrate   (connects as the owner; see ownerDatabaseUrl)
+import { ownerDatabaseUrl, runMigrations } from "../../src/db/migrate";
 
 async function main() {
   try {
     process.loadEnvFile(".env.local");
   } catch {}
 
-  const ownerUrl = process.env.MIGRATION_DATABASE_URL;
-  if (!ownerUrl) throw new Error("MIGRATION_DATABASE_URL is not set.");
-
-  await runMigrations(ownerUrl);
+  await runMigrations(ownerDatabaseUrl(process.env));
   console.warn("Migrations applied.");
 }
 

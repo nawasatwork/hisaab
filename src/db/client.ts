@@ -6,7 +6,7 @@ import * as schema from "./schema";
 /**
  * One connection pool per server instance, created on first use.
  *
- * Connects as hisaab_app (DATABASE_URL), never as the owner. Kept small
+ * Connects as hisaab_app (see deriveAppDatabaseUrl), never as the owner. Kept small
  * because serverless instances are many and short-lived and Neon's free tier
  * limits connections; the Neon pooler multiplexes behind it.
  */
@@ -14,7 +14,7 @@ let pool: Pool | undefined;
 
 export function getPool(): Pool {
   pool ??= new Pool({
-    connectionString: serverEnv().DATABASE_URL,
+    connectionString: serverEnv().appDatabaseUrl,
     max: 3,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 5_000,

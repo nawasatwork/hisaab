@@ -1,19 +1,17 @@
-// Usage: pnpm db:provision-app   (once per environment, after the first migration)
-// Needs MIGRATION_DATABASE_URL (owner) and APP_DB_PASSWORD (the password DATABASE_URL will use).
-import { provisionAppLogin } from "../../src/db/migrate";
+// Usage: pnpm db:provision-app   (once per database, after the first migration)
+// Connects as the owner (see ownerDatabaseUrl) and gives hisaab_app the APP_DB_PASSWORD.
+// Neon branches copy roles from their parent, so previews don't need this step.
+import { ownerDatabaseUrl, provisionAppLogin } from "../../src/db/migrate";
 
 async function main() {
   try {
     process.loadEnvFile(".env.local");
   } catch {}
 
-  const ownerUrl = process.env.MIGRATION_DATABASE_URL;
   const password = process.env.APP_DB_PASSWORD;
-  if (!ownerUrl || !password) {
-    throw new Error("MIGRATION_DATABASE_URL and APP_DB_PASSWORD must both be set.");
-  }
+  if (!password) throw new Error("APP_DB_PASSWORD must be set.");
 
-  await provisionAppLogin(ownerUrl, password);
+  await provisionAppLogin(ownerDatabaseUrl(process.env), password);
   console.warn("hisaab_app can now log in.");
 }
 
