@@ -1,0 +1,10 @@
+# Normalise line endings: the repo stores LF; Windows checkouts convert as needed.
+# Without this, a Windows dev machine and Linux CI disagree on every file.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff2 binary
