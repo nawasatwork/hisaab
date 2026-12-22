@@ -1,7 +1,14 @@
+packages:
+  # The Next app is the workspace root; the real-time Worker is a separate package
+  # because it runs on a different runtime (Cloudflare workerd, not Node).
+  - realtime
+
 # Install scripts are denied unless listed as true here: a supply-chain guard.
 allowBuilds:
-  # esbuild's postinstall checks its platform binary (used by drizzle-kit and tsx).
+  # esbuild's postinstall checks its platform binary (used by drizzle-kit, tsx, wrangler).
   esbuild: true
+  # workerd is the local Workers runtime used by `wrangler dev`.
+  workerd: true
   # Not needed: optional native speed-ups and Docker-over-SSH support.
   sharp: false
   unrs-resolver: false

@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "hisaab-realtime",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "GROUP_ROOM", "class_name": "GroupRoom" }],
+  },
+  // The free plan only offers SQLite-backed Durable Objects, hence new_sqlite_classes.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GroupRoom"] }],
+}

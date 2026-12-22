@@ -8,3 +8,4 @@ test-results
 drizzle/meta
 realtime/.wrangler
 next-env.d.ts
+realtime/worker-configuration.d.ts
