@@ -1,0 +1,10 @@
+.next
+node_modules
+pnpm-lock.yaml
+coverage
+playwright-report
+test-results
+.lighthouseci
+drizzle/meta
+realtime/.wrangler
+next-env.d.ts
