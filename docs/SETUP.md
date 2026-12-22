@@ -45,10 +45,10 @@ Limits of this measurement: one network, one evening, connect time only. Worth r
 
 1. Sign in at vercel.com with GitHub, on the **Hobby** (free) plan.
 2. **Add New → Project →** import `nawasatwork/hisaab`. Framework: Next.js. **Don't deploy yet.**
-3. In the project, open **Storage → Neon** (Marketplace, free plan). Create a database in **AWS Singapore (ap-southeast-1)**. Connect it to **Production and Preview**, and enable **database branches for preview deployments**.
+3. In the project, open **Storage → Neon** (Marketplace, free plan). Create a database in **AWS Singapore (ap-southeast-1)**. Connect it to **Production and Preview**, enable **database branches for preview deployments**, and leave the **environment variable prefix empty** (a prefix renames `DATABASE_URL`, and the build then fails with "Set MIGRATION_DATABASE_URL, DATABASE_URL_UNPOOLED or DATABASE_URL").
    - This injects `DATABASE_URL` (pooled, owner credentials), `DATABASE_URL_UNPOOLED` and others. The app only takes the host from `DATABASE_URL` and always connects as `hisaab_app`.
 4. **Settings → Environment Variables:** add `APP_DB_PASSWORD` for Production and Preview. Use a random 32-character string, for example from `node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"`.
-5. **Settings → Functions → Region:** Singapore (`sin1`).
+5. **Region:** pinned to Singapore (`sin1`) in `vercel.json`. The dashboard setting alone didn't take effect for us. To check, look at the `X-Vercel-Id` response header: the middle part (e.g. `bom1::sin1::…`) is where the function ran.
 6. **Settings → General → Node.js version:** 24.x.
 7. **Provision the production database once**, from your machine. Use the Neon **direct** owner connection string from the Neon console and the same password as step 4:
 
