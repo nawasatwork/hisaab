@@ -10,6 +10,7 @@ One document per core module, written so the tech lead can defend every line in 
 
 | Module                      | Milestone | Status                                                                                  |
 | --------------------------- | --------- | --------------------------------------------------------------------------------------- |
+| Motion and design system    | M1        | [written](motion.md)                                                                    |
 | RLS and the app role        | M2        | not started (the M0 groundwork is in ADR 0004 and `tests/integration/app-role.test.ts`) |
 | Split maths                 | M3        | not started                                                                             |
 | Ledger (append-only events) | M3        | not started                                                                             |
