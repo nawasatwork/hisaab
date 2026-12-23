@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 import { cn } from "@/lib/cn";
 
 export type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id"> & {
@@ -11,6 +11,7 @@ export type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id"> & {
   error?: string;
   /** Fixed text before the value, e.g. "Rs". */
   prefix?: ReactNode;
+  ref?: Ref<HTMLInputElement>;
 };
 
 /**

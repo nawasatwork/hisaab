@@ -38,23 +38,41 @@ export async function runMigrations(ownerUrl: string): Promise<void> {
   }
 }
 
+/** The login roles the running code uses. Each gets its password from env. */
+export const LOGIN_ROLES = {
+  hisaab_app: "APP_DB_PASSWORD",
+  hisaab_auth: "AUTH_DB_PASSWORD",
+} as const;
+export type LoginRole = keyof typeof LOGIN_ROLES;
+
 /**
- * Give hisaab_app a password and let it log in. Run once per environment, as
- * the owner. Kept out of migrations so the password never lands in git.
+ * Let the login roles log in, with passwords from the environment. Run as the
+ * owner after migrations, on every deploy (it's idempotent), so preview
+ * branches and password rotations need no manual step. Kept out of
+ * migrations so no password ever lands in git.
  */
-export async function provisionAppLogin(ownerUrl: string, appPassword: string): Promise<void> {
-  if (appPassword.length < 16) {
-    throw new Error("The app role password must be at least 16 characters.");
+export async function provisionLogins(
+  ownerUrl: string,
+  passwords: Record<LoginRole, string | undefined>,
+): Promise<void> {
+  const entries = Object.entries(passwords) as [LoginRole, string | undefined][];
+  for (const [role, password] of entries) {
+    if (!password || password.length < 16) {
+      throw new Error(`${LOGIN_ROLES[role]} must be set to at least 16 characters.`);
+    }
   }
   const client = new Client({ connectionString: ownerUrl });
   await client.connect();
   try {
-    // ALTER ROLE can't take a bind parameter for the password, so quote it
-    // with Postgres' own literal-escaping function instead of string-building.
-    const { rows } = await client.query<{ q: string }>("SELECT quote_literal($1) AS q", [
-      appPassword,
-    ]);
-    await client.query(`ALTER ROLE hisaab_app LOGIN PASSWORD ${rows[0]!.q}`);
+    for (const [role, password] of entries) {
+      // ALTER ROLE can't take a bind parameter for the password, so quote it
+      // with Postgres' own literal-escaping function instead of string-building.
+      // The role name comes from LOGIN_ROLES, a constant, never from input.
+      const { rows } = await client.query<{ q: string }>("SELECT quote_literal($1) AS q", [
+        password,
+      ]);
+      await client.query(`ALTER ROLE ${role} LOGIN PASSWORD ${rows[0]!.q}`);
+    }
   } finally {
     await client.end();
   }

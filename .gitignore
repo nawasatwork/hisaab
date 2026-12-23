@@ -52,3 +52,6 @@ next-env.d.ts
 /realtime/.dev.vars
 
 /realtime/worker-configuration.d.ts
+
+# Sign-in codes written by EMAIL_TRANSPORT=file
+/.mail
