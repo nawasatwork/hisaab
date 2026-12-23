@@ -4,18 +4,18 @@ _Last updated: 2026-12-23_
 
 ## Milestones
 
-|     | Milestone                          | Status                                                                                                          |
-| --- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| M0  | Foundations and decisions          | **Done**: [PR #1](https://github.com/nawasatwork/hisaab/pull/1) merged 2026-12-22; region fix in a follow-up PR |
-| M1  | Design system and motion language  | **Done**: [PR #3](https://github.com/nawasatwork/hisaab/pull/3) merged 2026-12-23                               |
-| M2  | Auth, groups, invites (online)     | **Done**: [PR #4](https://github.com/nawasatwork/hisaab/pull/4) merged 2026-12-23; email fix in PR #5           |
-| M3  | Ledger: expenses, splits, balances | **In review**                                                                                                   |
-| M4  | Settle up and debt simplification  | Not started                                                                                                     |
-| M5  | Real-time                          | Not started                                                                                                     |
-| M6  | Offline-first sync engine          | Not started                                                                                                     |
-| M7  | PWA and performance                | Not started                                                                                                     |
-| M8  | Production readiness               | Not started                                                                                                     |
-| M9  | Real users and presentation        | Not started                                                                                                     |
+|     | Milestone                          | Status                                                                                                                                                        |
+| --- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0  | Foundations and decisions          | **Done**: [PR #1](https://github.com/nawasatwork/hisaab/pull/1) merged 2026-12-22; region fix in a follow-up PR                                               |
+| M1  | Design system and motion language  | **Done**: [PR #3](https://github.com/nawasatwork/hisaab/pull/3) merged 2026-12-23                                                                             |
+| M2  | Auth, groups, invites (online)     | **Done**: [PR #4](https://github.com/nawasatwork/hisaab/pull/4) merged 2026-12-23; email fix in PR #5                                                         |
+| M3  | Ledger: expenses, splits, balances | **Done**: [PR #6](https://github.com/nawasatwork/hisaab/pull/6) reviewed, landed on main via [PR #7](https://github.com/nawasatwork/hisaab/pull/7) 2026-12-23 |
+| M4  | Settle up and debt simplification  | **In review**                                                                                                                                                 |
+| M5  | Real-time                          | Not started                                                                                                                                                   |
+| M6  | Offline-first sync engine          | Not started                                                                                                                                                   |
+| M7  | PWA and performance                | Not started                                                                                                                                                   |
+| M8  | Production readiness               | Not started                                                                                                                                                   |
+| M9  | Real users and presentation        | Not started                                                                                                                                                   |
 
 ## Live
 
@@ -64,13 +64,25 @@ Measured locally on the production build (Lighthouse 0.18 CLI, mobile, simulated
 - [x] Balances derived on read; expense history with who changed what
 - [x] One currency per group, PKR by default, fixed once expenses exist
 - [x] Explain-back: [splits.md](explain/splits.md), [ledger.md](explain/ledger.md)
-- [ ] Preview verified, PR approved (tech lead)
+- [x] Preview verified, PR approved and merged (tech lead)
 
 Measured locally: 149 unit tests, 69 integration tests (23 for the ledger), 18 e2e tests on the production build, all passing.
 
+## M4 "done when" checklist
+
+- [x] Settle up: the fewest payments that clear the group, one tap to prefill a payment, partial amounts allowed
+- [x] Debt simplification: exact minimum up to 15 people with non-zero balances (subset DP), greedy above; property tests prove it settles everyone, needs at most n − 1 payments, is never worse than greedy, and matches an exhaustive search
+- [x] Payments are ledger history: append-only even for the owner, idempotent recording, edit and delete with versions, one gapless sequence with expenses
+- [x] Balances include payments and still sum to zero; recording every suggestion settles a real group exactly (integration test)
+- [x] "Remind on WhatsApp" link (wa.me, nothing sent automatically); an "all settled" moment
+- [x] Explain-back: [debt-simplification.md](explain/debt-simplification.md)
+- [ ] Preview verified, PR approved (tech lead)
+
+Measured locally: 162 unit tests, 82 integration tests (13 for payments), 19 e2e tests on the production build, all passing. Worst-case suggestion time at 15 people: median 0.79 ms over 50 runs (development laptop, Node 26; phones not yet measured, M7).
+
 ## Decisions
 
-Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). Project constraint: **strictly free**.
+Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). M4: optimal suggestions with a greedy fallback, any member records payments instantly, WhatsApp reminder links ([ADR 0010](adr/0010-settle-up.md)). Project constraint: **strictly free**.
 
 Region: Singapore for Vercel functions (pinned in `vercel.json`) and Neon. Based on a small measurement (see SETUP.md).
 
@@ -88,6 +100,8 @@ Pending (raised at the milestone that needs them):
 - `eslint-config-next@16.5` pulls in plugins whose peer ranges don't list ESLint 10 yet. Lint runs and passes; it's a warning only.
 - **Times are shown in Pakistan time** (Asia/Karachi) on the expense history, so server and browser render the same text. Revisit if Hisaab gets users elsewhere.
 - **The group screen lists the latest 200 expenses.** Paging arrives with M6's incremental sync.
+- **Two people recording the same suggestion at once makes two payments.** Accepted with instant recording (ADR 0010); either can be deleted, and M5's live updates make it rarer.
+- **Stacked PRs:** #6 merged into #5's branch instead of `main` because head branches aren't deleted on merge; it landed via #7. PRs are no longer stacked.
 - Migrations run in the Vercel build. That's fine while the schema is small. Expand-then-contract practice comes in M8.
 - Lighthouse in CI uses Lighthouse's default mobile throttling (simulated), not a 3G profile. A 3G/low-end CPU profile comes in M7.
 - Neon integration env vars must have **no prefix** (a prefix renames `DATABASE_URL`). Noted in SETUP.md.
