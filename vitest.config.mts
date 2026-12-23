@@ -15,7 +15,9 @@ export default defineConfig({
           name: "unit",
           // Unit tests sit next to the code they test.
           include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+          // Node by default; component tests opt into jsdom per file.
           environment: "node",
+          setupFiles: ["src/test/setup.ts"],
         },
       },
       {
