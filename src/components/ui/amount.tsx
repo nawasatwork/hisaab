@@ -1,3 +1,4 @@
+import type { Currency } from "@/domain/currency";
 import { formatMoney, moneyParts, type Numerals } from "@/domain/money";
 import { cn } from "@/lib/cn";
 
@@ -8,6 +9,8 @@ export type AmountProps = {
   tone?: "auto" | "neutral" | "positive" | "negative";
   signed?: boolean;
   numerals?: Numerals;
+  /** The group's currency. Default PKR. */
+  currency?: Currency | undefined;
   /** Roll digits to the new value when it changes. Default true. */
   roll?: boolean;
   /**
@@ -40,14 +43,16 @@ export function Amount({
   tone = "auto",
   signed = false,
   numerals = "latn",
+  currency,
   roll = true,
   announce = false,
   className,
 }: AmountProps) {
-  const parts = moneyParts(paisa, { signed, numerals });
+  const code = currency ? { code: currency } : {};
+  const parts = moneyParts(paisa, { signed, numerals, ...code });
   const resolvedTone =
     tone === "auto" ? (paisa > 0 ? "positive" : paisa < 0 ? "negative" : "neutral") : tone;
-  const label = formatMoney(paisa, { signed, numerals });
+  const label = formatMoney(paisa, { signed, numerals, ...code });
   const digits = `${parts.rupees}${parts.paisa}`;
   // Key columns from the right so the ones digit stays the ones digit when
   // the number grows from 999 to 1,000.

@@ -1,46 +1,12 @@
-import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { latestCode, newEmail, signIn } from "./helpers";
 
 /**
  * Sign in with an email code, make a group, invite someone, join from a
  * second browser, leave. Codes are read from the file transport
  * (EMAIL_TRANSPORT=file), the way a person reads them from their inbox.
  */
-
-const OUTBOX = path.resolve(process.env.EMAIL_FILE_PATH ?? ".mail/outbox.jsonl");
-
-async function latestCode(email: string): Promise<string> {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const text = await readFile(OUTBOX, "utf8").catch(() => "");
-    const mine = text
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as { to: string; subject: string })
-      .filter((m) => m.to === email);
-    const code = mine.at(-1)?.subject.match(/^(\d{6}) /)?.[1];
-    if (code) return code;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error(`No code was sent to ${email}`);
-}
-
-const newEmail = (who: string) => `${who}-${randomUUID().slice(0, 8)}@example.test`;
-
-async function signIn(page: Page, email: string, name: string) {
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  await page.getByRole("textbox", { name: "Email" }).fill(email);
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await page.getByRole("textbox", { name: "Code" }).fill(await latestCode(email));
-  await page.getByRole("button", { name: "Sign in" }).click();
-  // First sign-in: choose the name groups will see.
-  await expect(page.getByRole("heading", { name: "What should we call you?" })).toBeVisible();
-  await page.getByRole("textbox", { name: "Your name" }).fill(name);
-  await page.getByRole("button", { name: "Continue" }).click();
-}
 
 test("signed-out visitors are sent to sign-in, and come back afterwards", async ({ page }) => {
   await page.goto("/groups");
@@ -99,11 +65,15 @@ test("create a group, invite by link, join from another browser, leave", async (
   await expect(bilal).toHaveURL(/\/join\//);
   await bilal.getByRole("button", { name: "Join group" }).click();
   await expect(bilal.getByRole("heading", { level: 1, name: "Flat 4B" })).toBeVisible();
-  await expect(bilal.getByText("Ayesha", { exact: true })).toBeVisible();
+  await expect(
+    bilal.getByRole("region", { name: "Members" }).getByText("Ayesha", { exact: true }),
+  ).toBeVisible();
 
   // Ayesha sees him, and the link shows one use.
   await page.reload();
-  await expect(page.getByText("Bilal", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Members" }).getByText("Bilal", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(/1 of 5 used/)).toBeVisible();
 
   // Bilal leaves; the group disappears from his list.

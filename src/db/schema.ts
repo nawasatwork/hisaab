@@ -13,17 +13,22 @@
  * database should still read like Postgres.
  */
 import { sql } from "drizzle-orm";
+import { CURRENCIES, type Currency } from "../domain/currency";
 import {
   bigint,
   boolean,
   check,
   customType,
+  date,
+  foreignKey,
   index,
   integer,
   pgSchema,
   pgTable,
+  primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -109,14 +114,23 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "bytea",
 });
 
+export { CURRENCIES, type Currency };
+
 export const groups = pgTable(
   "groups",
   {
     id: uuid().primaryKey().defaultRandom(),
     name: text().notNull(),
+    currency: text().$type<Currency>().notNull().default("PKR"),
     createdAt: timestamp(tz).notNull().defaultNow(),
   },
-  (t) => [check("groups_name_length", sql`char_length(btrim(${t.name})) between 1 and 60`)],
+  (t) => [
+    check("groups_name_length", sql`char_length(btrim(${t.name})) between 1 and 60`),
+    check(
+      "groups_currency_valid",
+      sql.raw(`currency in (${CURRENCIES.map((c) => `'${c}'`).join(", ")})`),
+    ),
+  ],
 );
 
 export const MEMBER_ROLES = ["admin", "member"] as const;
@@ -147,6 +161,8 @@ export const groupMembers = pgTable(
     uniqueIndex("group_members_group_user_uq")
       .on(t.groupId, t.userId)
       .where(sql`${t.userId} is not null`),
+    // Target for composite foreign keys: "this member, in this group".
+    unique("group_members_id_group_uq").on(t.id, t.groupId),
     index("group_members_group_idx").on(t.groupId),
     index("group_members_user_idx").on(t.userId),
   ],
@@ -178,5 +194,164 @@ export const invites = pgTable(
     check("invites_use_count_range", sql`${t.useCount} between 0 and ${t.maxUses}`),
     check("invites_target_single_use", sql`${t.targetMemberId} is null or ${t.maxUses} = 1`),
     index("invites_group_idx").on(t.groupId),
+  ],
+);
+
+/* ---------------------------------------------------------------- ledger */
+/*
+ * ADR 0009. All four tables are INSERT-only: hisaab_app has no UPDATE or
+ * DELETE, and a trigger (drizzle/0006_*.sql) refuses both even for the owner.
+ * Composite foreign keys make "belongs to this group" a declarative fact:
+ * a payer or split member from another group is rejected by Postgres itself.
+ */
+
+const money = (name?: string) =>
+  name ? bigint(name, { mode: "number" }) : bigint({ mode: "number" });
+
+/** Rs 10 crore in paisa; mirrors MAX_EXPENSE_PAISA in src/domain/splits.ts. */
+const MAX_PAISA = 10_000_000_000;
+
+export const SPLIT_TYPES = ["equal", "shares", "percentages", "exact"] as const;
+
+export const expenses = pgTable(
+  "expenses",
+  {
+    /** Chosen by the client: the idempotency key for a create. */
+    id: uuid().primaryKey(),
+    groupId: uuid()
+      .notNull()
+      .references(() => groups.id),
+    createdAt: timestamp(tz).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("expenses_id_group_uq").on(t.id, t.groupId),
+    index("expenses_group_idx").on(t.groupId),
+  ],
+);
+
+export const expenseVersions = pgTable(
+  "expense_versions",
+  {
+    expenseId: uuid().notNull(),
+    version: integer().notNull(),
+    groupId: uuid().notNull(),
+    description: text().notNull(),
+    amount: money().notNull(),
+    payerMemberId: uuid().notNull(),
+    splitType: text().$type<(typeof SPLIT_TYPES)[number]>().notNull(),
+    spentOn: date({ mode: "string" }).notNull(),
+    deleted: boolean().notNull().default(false),
+    authorMemberId: uuid().notNull(),
+    createdAt: timestamp(tz).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "expense_versions_pk", columns: [t.expenseId, t.version] }),
+    // Needed as a target by expense_splits' composite key.
+    unique("expense_versions_id_version_group_uq").on(t.expenseId, t.version, t.groupId),
+    foreignKey({
+      name: "expense_versions_expense_fk",
+      columns: [t.expenseId, t.groupId],
+      foreignColumns: [expenses.id, expenses.groupId],
+    }),
+    foreignKey({
+      name: "expense_versions_payer_fk",
+      columns: [t.payerMemberId, t.groupId],
+      foreignColumns: [groupMembers.id, groupMembers.groupId],
+    }),
+    foreignKey({
+      name: "expense_versions_author_fk",
+      columns: [t.authorMemberId, t.groupId],
+      foreignColumns: [groupMembers.id, groupMembers.groupId],
+    }),
+    check("expense_versions_version_positive", sql`${t.version} >= 1`),
+    check("expense_versions_amount_range", sql.raw(`amount between 1 and ${MAX_PAISA}`)),
+    check(
+      "expense_versions_description_length",
+      sql`char_length(btrim(${t.description})) between 1 and 100`,
+    ),
+    check(
+      "expense_versions_split_type_valid",
+      sql.raw(`split_type in (${SPLIT_TYPES.map((s) => `'${s}'`).join(", ")})`),
+    ),
+    check("expense_versions_spent_on_range", sql`${t.spentOn} >= date '2000-01-01'`),
+    check("expense_versions_first_not_deleted", sql`not (${t.deleted} and ${t.version} = 1)`),
+    index("expense_versions_group_idx").on(t.groupId),
+  ],
+);
+
+export const expenseSplits = pgTable(
+  "expense_splits",
+  {
+    expenseId: uuid().notNull(),
+    version: integer().notNull(),
+    groupId: uuid().notNull(),
+    memberId: uuid().notNull(),
+    /** What this member owes for this version, in paisa. */
+    amount: money().notNull(),
+    /** The input that produced it: 1 for equal, shares, or basis points; null for exact. */
+    weight: integer(),
+  },
+  (t) => [
+    primaryKey({
+      name: "expense_splits_pk",
+      columns: [t.expenseId, t.version, t.memberId],
+    }),
+    foreignKey({
+      name: "expense_splits_version_fk",
+      columns: [t.expenseId, t.version, t.groupId],
+      foreignColumns: [expenseVersions.expenseId, expenseVersions.version, expenseVersions.groupId],
+    }),
+    foreignKey({
+      name: "expense_splits_member_fk",
+      columns: [t.memberId, t.groupId],
+      foreignColumns: [groupMembers.id, groupMembers.groupId],
+    }),
+    check("expense_splits_amount_range", sql.raw(`amount between 0 and ${MAX_PAISA}`)),
+    check("expense_splits_weight_positive", sql`${t.weight} is null or ${t.weight} > 0`),
+    index("expense_splits_group_idx").on(t.groupId),
+  ],
+);
+
+export const LEDGER_EVENT_KINDS = [
+  "expense.created",
+  "expense.revised",
+  "expense.deleted",
+] as const;
+
+/**
+ * One row per change, numbered gaplessly per group. `seq` is assigned by a
+ * trigger from internal.group_counters (row-locked), never by the writer.
+ * M6's sync pulls "events after seq N" per group.
+ */
+export const ledgerEvents = pgTable(
+  "ledger_events",
+  {
+    groupId: uuid()
+      .notNull()
+      .references(() => groups.id),
+    seq: bigint({ mode: "number" }).notNull(),
+    kind: text().$type<(typeof LEDGER_EVENT_KINDS)[number]>().notNull(),
+    expenseId: uuid().notNull(),
+    version: integer().notNull(),
+    actorMemberId: uuid().notNull(),
+    createdAt: timestamp(tz).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "ledger_events_pk", columns: [t.groupId, t.seq] }),
+    unique("ledger_events_version_uq").on(t.expenseId, t.version),
+    foreignKey({
+      name: "ledger_events_version_fk",
+      columns: [t.expenseId, t.version, t.groupId],
+      foreignColumns: [expenseVersions.expenseId, expenseVersions.version, expenseVersions.groupId],
+    }),
+    foreignKey({
+      name: "ledger_events_actor_fk",
+      columns: [t.actorMemberId, t.groupId],
+      foreignColumns: [groupMembers.id, groupMembers.groupId],
+    }),
+    check(
+      "ledger_events_kind_valid",
+      sql.raw(`kind in (${LEDGER_EVENT_KINDS.map((k) => `'${k}'`).join(", ")})`),
+    ),
   ],
 );

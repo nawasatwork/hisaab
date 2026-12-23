@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { RowSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { getGroup } from "@/server/groups";
+import { getLedger } from "@/server/ledger";
 import { requireUser } from "@/server/session";
 import { GroupView } from "./group-view";
 
@@ -21,10 +22,13 @@ async function Group({ params }: Pick<PageProps<"/groups/[groupId]">, "params">)
   await connection();
   const { groupId } = await params;
   const user = await requireUser(`/groups/${groupId}`);
-  const group = await getGroup(user.id, groupId);
+  const [group, ledger] = await Promise.all([
+    getGroup(user.id, groupId),
+    getLedger(user.id, groupId),
+  ]);
   // Not a member and no such group look the same, by design (RLS).
-  if (!group) notFound();
-  return <GroupView group={group} />;
+  if (!group || !ledger) notFound();
+  return <GroupView group={group} ledger={ledger} />;
 }
 
 function GroupSkeleton() {
