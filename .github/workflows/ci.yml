@@ -90,6 +90,7 @@ jobs:
       # Owner credentials, like the Neon integration injects. The app swaps them for hisaab_app's.
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hisaab
       APP_DB_PASSWORD: ci-only-app-password-not-secret
+      AUTH_DB_PASSWORD: ci-only-auth-password-not-secret
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -99,7 +100,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
-      - run: pnpm db:provision-app
+      - run: pnpm db:provision
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
