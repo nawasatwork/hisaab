@@ -5,7 +5,7 @@ import { Foundations } from "./foundations";
 import { ComponentGallery } from "./gallery";
 
 export const metadata: Metadata = {
-  title: "Design system · Hisaab",
+  title: "Design system",
   description:
     "Hisaab's design system, Jaali: colour tokens, type, motion and components, in light and dark.",
 };
