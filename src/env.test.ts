@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseServerEnv } from "./env";
+import { parseServerEnv, resolveBaseUrl } from "./env";
 
 const valid = {
   NODE_ENV: "production",
@@ -7,6 +7,10 @@ const valid = {
   DATABASE_URL:
     "postgresql://neondb_owner:owner-secret@ep-cool-name-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require",
   APP_DB_PASSWORD: "a-long-app-password-123",
+  AUTH_DB_PASSWORD: "a-long-auth-password-456",
+  BETTER_AUTH_SECRET: "x".repeat(32),
+  GMAIL_USER: "hisaab.codes@example.test",
+  GMAIL_APP_PASSWORD: "app-password",
 };
 
 describe("parseServerEnv", () => {
@@ -65,5 +69,77 @@ describe("appDatabaseUrl", () => {
     const tricky = "p@ss:w/rd#with?chars";
     const url = new URL(parseServerEnv({ ...valid, APP_DB_PASSWORD: tricky }).appDatabaseUrl);
     expect(decodeURIComponent(url.password)).toBe(tricky);
+  });
+});
+
+describe("authDatabaseUrl", () => {
+  it("connects Better Auth as hisaab_auth, never as the owner or the app", () => {
+    const url = new URL(parseServerEnv(valid).authDatabaseUrl);
+    expect(url.username).toBe("hisaab_auth");
+    expect(url.password).toBe(valid.AUTH_DB_PASSWORD);
+    expect(url.host).toBe("ep-cool-name-pooler.ap-southeast-1.aws.neon.tech");
+  });
+});
+
+describe("auth settings", () => {
+  it("requires a 32+ character auth secret", () => {
+    expect(() => parseServerEnv({ ...valid, BETTER_AUTH_SECRET: "short" })).toThrow(
+      /BETTER_AUTH_SECRET/,
+    );
+  });
+
+  it("enables Google only when both id and secret are set", () => {
+    expect(parseServerEnv(valid).googleEnabled).toBe(false);
+    expect(
+      parseServerEnv({ ...valid, GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })
+        .googleEnabled,
+    ).toBe(true);
+    expect(() => parseServerEnv({ ...valid, GOOGLE_CLIENT_ID: "id" })).toThrow(/GOOGLE/);
+  });
+
+  it("needs Gmail credentials for SMTP", () => {
+    expect(() => parseServerEnv({ ...valid, GMAIL_APP_PASSWORD: undefined })).toThrow(/GMAIL/);
+  });
+
+  it("allows the file transport in tests but never in production", () => {
+    const fileEnv = {
+      ...valid,
+      GMAIL_USER: undefined,
+      GMAIL_APP_PASSWORD: undefined,
+      EMAIL_TRANSPORT: "file",
+    };
+    expect(parseServerEnv(fileEnv).EMAIL_TRANSPORT).toBe("file");
+    expect(() => parseServerEnv({ ...fileEnv, VERCEL_ENV: "production" })).toThrow(
+      /EMAIL_TRANSPORT/,
+    );
+  });
+});
+
+describe("resolveBaseUrl", () => {
+  it("uses the stable production domain in production, so OAuth redirects match", () => {
+    expect(
+      resolveBaseUrl({
+        VERCEL_ENV: "production",
+        VERCEL_URL: "hisaab-abc123.vercel.app",
+        VERCEL_PROJECT_PRODUCTION_URL: "hisaab-cyan-zeta.vercel.app",
+      }),
+    ).toBe("https://hisaab-cyan-zeta.vercel.app");
+  });
+
+  it("uses the branch URL on previews, and localhost otherwise", () => {
+    expect(
+      resolveBaseUrl({
+        VERCEL_ENV: "preview",
+        VERCEL_URL: "hisaab-abc123.vercel.app",
+        VERCEL_BRANCH_URL: "hisaab-git-m2.vercel.app",
+      }),
+    ).toBe("https://hisaab-git-m2.vercel.app");
+    expect(resolveBaseUrl({})).toBe("http://localhost:3000");
+  });
+
+  it("prefers an explicit BETTER_AUTH_URL and normalises it to an origin", () => {
+    expect(resolveBaseUrl({ BETTER_AUTH_URL: "http://localhost:3100/some/path" })).toBe(
+      "http://localhost:3100",
+    );
   });
 });
