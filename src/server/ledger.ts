@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import type { PaymentMethod } from "@/domain/payments";
 import type { Currency } from "@/domain/currency";
 import type { SplitType } from "@/domain/splits";
 import { withUser, type Tx } from "@/db/with-user";
@@ -34,11 +35,45 @@ export type ExpenseSummary = {
   edited: boolean;
 };
 
+export type PaymentSummary = {
+  id: string;
+  version: number;
+  fromId: string;
+  toId: string;
+  amount: number;
+  settledOn: string;
+  method: PaymentMethod | null;
+  note: string | null;
+  edited: boolean;
+};
+
 export type Ledger = {
   currency: Currency;
   members: LedgerMember[];
   balances: Balance[];
   expenses: ExpenseSummary[];
+  payments: PaymentSummary[];
+};
+
+export type PaymentVersion = {
+  version: number;
+  fromId: string;
+  toId: string;
+  amount: number;
+  settledOn: string;
+  method: PaymentMethod | null;
+  note: string | null;
+  deleted: boolean;
+  authorId: string;
+  createdAt: Date;
+};
+
+export type PaymentDetail = {
+  id: string;
+  currency: Currency;
+  members: LedgerMember[];
+  /** Newest first. history[0] is the current state. */
+  history: PaymentVersion[];
 };
 
 export type SplitLine = { memberId: string; amount: number; weight: number | null };
@@ -152,6 +187,87 @@ export async function getLedger(userId: string, groupId: string): Promise<Ledger
         spentOn: r.spent_on,
         myShare: Number(r.my_share ?? 0),
         edited: r.version > 1,
+      })),
+      payments: await loadPayments(tx, groupId),
+    };
+  });
+}
+
+type PaymentRow = {
+  settlement_id: string;
+  version: number;
+  from_member_id: string;
+  to_member_id: string;
+  amount: string;
+  settled_on: string;
+  method: PaymentMethod | null;
+  note: string | null;
+  deleted: boolean;
+  author_member_id: string;
+  created_at: Date;
+};
+
+async function loadPayments(tx: Tx, groupId: string): Promise<PaymentSummary[]> {
+  const { rows } = await tx.execute<PaymentRow>(sql`
+    select l.settlement_id, l.version, l.from_member_id, l.to_member_id, l.amount,
+           to_char(l.settled_on, 'YYYY-MM-DD') as settled_on, l.method, l.note
+    from (
+      select distinct on (v.settlement_id) v.*
+      from settlement_versions v
+      where v.group_id = ${groupId}
+      order by v.settlement_id, v.version desc
+    ) l
+    where not l.deleted
+    order by l.settled_on desc, l.created_at desc
+    limit ${EXPENSE_LIMIT}`);
+  return rows.map((r) => ({
+    id: r.settlement_id,
+    version: r.version,
+    fromId: r.from_member_id,
+    toId: r.to_member_id,
+    amount: Number(r.amount),
+    settledOn: r.settled_on,
+    method: r.method,
+    note: r.note,
+    edited: r.version > 1,
+  }));
+}
+
+export async function getPayment(
+  userId: string,
+  groupId: string,
+  paymentId: string,
+): Promise<PaymentDetail | null> {
+  if (!isUuid(groupId) || !isUuid(paymentId)) return null;
+  return withUser(userId, async (tx) => {
+    const group = await tx.execute<{ currency: Currency }>(
+      sql`select currency from groups where id = ${groupId}`,
+    );
+    const currency = group.rows[0]?.currency;
+    if (!currency) return null;
+    const { rows } = await tx.execute<PaymentRow>(sql`
+      select settlement_id, version, from_member_id, to_member_id, amount,
+             to_char(settled_on, 'YYYY-MM-DD') as settled_on, method, note, deleted,
+             author_member_id, created_at
+      from settlement_versions
+      where settlement_id = ${paymentId} and group_id = ${groupId}
+      order by version desc`);
+    if (rows.length === 0) return null;
+    return {
+      id: paymentId,
+      currency,
+      members: await loadMembers(tx, userId, groupId),
+      history: rows.map((r) => ({
+        version: r.version,
+        fromId: r.from_member_id,
+        toId: r.to_member_id,
+        amount: Number(r.amount),
+        settledOn: r.settled_on,
+        method: r.method,
+        note: r.note,
+        deleted: r.deleted,
+        authorId: r.author_member_id,
+        createdAt: new Date(r.created_at),
       })),
     };
   });

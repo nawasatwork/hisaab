@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { RowSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { getGroup } from "@/server/groups";
 import { getLedger } from "@/server/ledger";
+import { serverEnv } from "@/env";
 import { requireUser } from "@/server/session";
 import { GroupView } from "./group-view";
 
@@ -28,7 +29,13 @@ async function Group({ params }: Pick<PageProps<"/groups/[groupId]">, "params">)
   ]);
   // Not a member and no such group look the same, by design (RLS).
   if (!group || !ledger) notFound();
-  return <GroupView group={group} ledger={ledger} />;
+  return (
+    <GroupView
+      group={group}
+      ledger={ledger}
+      groupUrl={`${serverEnv().baseUrl}/groups/${groupId}`}
+    />
+  );
 }
 
 function GroupSkeleton() {

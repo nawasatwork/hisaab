@@ -14,6 +14,7 @@
  */
 import { sql } from "drizzle-orm";
 import { CURRENCIES, type Currency } from "../domain/currency";
+import { PAYMENT_METHODS, type PaymentMethod } from "../domain/payments";
 import {
   bigint,
   boolean,
@@ -312,16 +313,103 @@ export const expenseSplits = pgTable(
   ],
 );
 
+/* ----------------------------------------------------------- settlements */
+/*
+ * ADR 0010. A payment between two members, in the same append-only shape as
+ * expenses: a client-chosen id, then immutable versions. Rules in
+ * drizzle/0008_*.sql.
+ */
+
+export { PAYMENT_METHODS, type PaymentMethod };
+
+export const settlements = pgTable(
+  "settlements",
+  {
+    /** Chosen by the client: the idempotency key for recording a payment. */
+    id: uuid().primaryKey(),
+    groupId: uuid()
+      .notNull()
+      .references(() => groups.id),
+    createdAt: timestamp(tz).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("settlements_id_group_uq").on(t.id, t.groupId),
+    index("settlements_group_idx").on(t.groupId),
+  ],
+);
+
+export const settlementVersions = pgTable(
+  "settlement_versions",
+  {
+    settlementId: uuid().notNull(),
+    version: integer().notNull(),
+    groupId: uuid().notNull(),
+    /** Who paid the money back. */
+    fromMemberId: uuid().notNull(),
+    /** Who received it. */
+    toMemberId: uuid().notNull(),
+    amount: money().notNull(),
+    settledOn: date({ mode: "string" }).notNull(),
+    method: text().$type<PaymentMethod>(),
+    note: text(),
+    deleted: boolean().notNull().default(false),
+    authorMemberId: uuid().notNull(),
+    createdAt: timestamp(tz).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "settlement_versions_pk", columns: [t.settlementId, t.version] }),
+    unique("settlement_versions_id_version_group_uq").on(t.settlementId, t.version, t.groupId),
+    foreignKey({
+      name: "settlement_versions_settlement_fk",
+      columns: [t.settlementId, t.groupId],
+      foreignColumns: [settlements.id, settlements.groupId],
+    }),
+    foreignKey({
+      name: "settlement_versions_from_fk",
+      columns: [t.fromMemberId, t.groupId],
+      foreignColumns: [groupMembers.id, groupMembers.groupId],
+    }),
+    foreignKey({
+      name: "settlement_versions_to_fk",
+      columns: [t.toMemberId, t.groupId],
+      foreignColumns: [groupMembers.id, groupMembers.groupId],
+    }),
+    foreignKey({
+      name: "settlement_versions_author_fk",
+      columns: [t.authorMemberId, t.groupId],
+      foreignColumns: [groupMembers.id, groupMembers.groupId],
+    }),
+    check("settlement_versions_version_positive", sql`${t.version} >= 1`),
+    check("settlement_versions_amount_range", sql.raw(`amount between 1 and ${MAX_PAISA}`)),
+    check("settlement_versions_two_people", sql`${t.fromMemberId} <> ${t.toMemberId}`),
+    check("settlement_versions_settled_on_range", sql`${t.settledOn} >= date '2000-01-01'`),
+    check(
+      "settlement_versions_method_valid",
+      sql.raw(`method is null or method in (${PAYMENT_METHODS.map((m) => `'${m}'`).join(", ")})`),
+    ),
+    check(
+      "settlement_versions_note_length",
+      sql`${t.note} is null or char_length(${t.note}) between 1 and 100`,
+    ),
+    check("settlement_versions_first_not_deleted", sql`not (${t.deleted} and ${t.version} = 1)`),
+    index("settlement_versions_group_idx").on(t.groupId),
+  ],
+);
+
 export const LEDGER_EVENT_KINDS = [
   "expense.created",
   "expense.revised",
   "expense.deleted",
+  "settlement.recorded",
+  "settlement.revised",
+  "settlement.deleted",
 ] as const;
 
 /**
  * One row per change, numbered gaplessly per group. `seq` is assigned by a
  * trigger from internal.group_counters (row-locked), never by the writer.
- * M6's sync pulls "events after seq N" per group.
+ * M6's sync pulls "events after seq N" per group. Each event points at
+ * exactly one expense version or exactly one settlement version.
  */
 export const ledgerEvents = pgTable(
   "ledger_events",
@@ -331,7 +419,8 @@ export const ledgerEvents = pgTable(
       .references(() => groups.id),
     seq: bigint({ mode: "number" }).notNull(),
     kind: text().$type<(typeof LEDGER_EVENT_KINDS)[number]>().notNull(),
-    expenseId: uuid().notNull(),
+    expenseId: uuid(),
+    settlementId: uuid(),
     version: integer().notNull(),
     actorMemberId: uuid().notNull(),
     createdAt: timestamp(tz).notNull().defaultNow(),
@@ -339,10 +428,20 @@ export const ledgerEvents = pgTable(
   (t) => [
     primaryKey({ name: "ledger_events_pk", columns: [t.groupId, t.seq] }),
     unique("ledger_events_version_uq").on(t.expenseId, t.version),
+    unique("ledger_events_settlement_version_uq").on(t.settlementId, t.version),
     foreignKey({
       name: "ledger_events_version_fk",
       columns: [t.expenseId, t.version, t.groupId],
       foreignColumns: [expenseVersions.expenseId, expenseVersions.version, expenseVersions.groupId],
+    }),
+    foreignKey({
+      name: "ledger_events_settlement_version_fk",
+      columns: [t.settlementId, t.version, t.groupId],
+      foreignColumns: [
+        settlementVersions.settlementId,
+        settlementVersions.version,
+        settlementVersions.groupId,
+      ],
     }),
     foreignKey({
       name: "ledger_events_actor_fk",
@@ -352,6 +451,11 @@ export const ledgerEvents = pgTable(
     check(
       "ledger_events_kind_valid",
       sql.raw(`kind in (${LEDGER_EVENT_KINDS.map((k) => `'${k}'`).join(", ")})`),
+    ),
+    check(
+      "ledger_events_one_subject",
+      sql`(${t.expenseId} is null) <> (${t.settlementId} is null)
+        and (${t.kind} like 'expense.%') = (${t.expenseId} is not null)`,
     ),
   ],
 );

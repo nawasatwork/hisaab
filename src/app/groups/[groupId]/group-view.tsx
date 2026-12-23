@@ -33,7 +33,15 @@ type SheetState =
   | { kind: "invite"; target?: Member }
   | { kind: "rename-member"; member: Member };
 
-export function GroupView({ group, ledger }: { group: GroupDetail; ledger: Ledger }) {
+export function GroupView({
+  group,
+  ledger,
+  groupUrl,
+}: {
+  group: GroupDetail;
+  ledger: Ledger;
+  groupUrl: string;
+}) {
   const toast = useToast();
   const [sheet, setSheet] = useState<SheetState>({ kind: "none" });
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -116,7 +124,7 @@ export function GroupView({ group, ledger }: { group: GroupDetail; ledger: Ledge
         )}
       </div>
 
-      <LedgerView groupId={group.id} ledger={ledger} />
+      <LedgerView groupId={group.id} groupName={group.name} groupUrl={groupUrl} ledger={ledger} />
 
       <div className="mt-8 mb-3 flex flex-wrap gap-2">
         <Button

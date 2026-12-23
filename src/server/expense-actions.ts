@@ -2,13 +2,11 @@
 
 import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
-import { AppError, toAppError } from "@/db/errors";
+import { AppError } from "@/db/errors";
 import { withUser } from "@/db/with-user";
-import { computeSplit, MAX_EXPENSE_PAISA, SplitError, type SplitSpec } from "@/domain/splits";
-import { enforceRateLimit } from "./groups";
-import { getSessionUser } from "./session";
+import { computeSplit, MAX_EXPENSE_PAISA, type SplitSpec } from "@/domain/splits";
+import { guarded } from "./ledger-guard";
 
 /**
  * Expense writes (ADR 0009). The browser sends the split as typed (a
@@ -19,9 +17,6 @@ import { getSessionUser } from "./session";
  */
 
 export type ExpenseResult = { ok: true; expenseId: string } | { ok: false; error: string };
-
-/** Generous for a person, low enough to stop a runaway script. */
-const WRITES_PER_HOUR = 300;
 
 const uuid = z.uuid();
 const memberMap = <T extends z.ZodType>(value: T) =>
@@ -65,22 +60,6 @@ function weightsFor(spec: SplitSpec, members: string[]): number[] | null {
       return members.map((m) => spec.basisPoints[m]!);
     case "exact":
       return null;
-  }
-}
-
-async function guarded<T>(
-  fn: (userId: string) => Promise<T>,
-): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-  try {
-    await enforceRateLimit(`expense:write:${user.id}`, 3600, WRITES_PER_HOUR);
-    return { ok: true, value: await fn(user.id) };
-  } catch (error) {
-    if (error instanceof SplitError) return { ok: false, error: error.message };
-    const known = toAppError(error);
-    if (known) return { ok: false, error: known.message };
-    throw error;
   }
 }
 
