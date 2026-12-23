@@ -10,5 +10,6 @@
 | [0006](0006-design-direction.md)              | Design direction "Jaali": calm, precise, mono amounts, lattice texture             | Accepted |
 | [0007](0007-auth-library-and-sessions.md)     | Better Auth in its own `auth` schema and `hisaab_auth` role                        | Accepted |
 | [0008](0008-authorization-model.md)           | RLS for reads, checked definer functions for writes, ghost members, hashed invites | Accepted |
+| [0009](0009-ledger-and-splits.md)             | Append-only expense versions, exact largest-remainder splits, derived balances     | Accepted |
 
 Every option considered had to be **free** (a project constraint).

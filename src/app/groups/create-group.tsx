@@ -4,6 +4,8 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { CURRENCIES, CURRENCY_NAMES, DEFAULT_CURRENCY } from "@/domain/currency";
 import { Sheet } from "@/components/ui/sheet";
 import { createGroup } from "@/server/actions";
 
@@ -27,6 +29,18 @@ export function CreateGroupButton({ label = "New group" }: { label?: string }) {
             autoComplete="off"
             {...(error ? { error } : {})}
           />
+          <Select
+            label="Currency"
+            name="currency"
+            defaultValue={DEFAULT_CURRENCY}
+            hint="Every expense in the group uses it. It can't change once there are expenses."
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c} · {CURRENCY_NAMES[c]}
+              </option>
+            ))}
+          </Select>
           <p className="text-sm text-muted">You&apos;ll be its admin. Invite people next.</p>
           <Button type="submit" size="lg" className="w-full" loading={pending}>
             Create group

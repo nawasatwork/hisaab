@@ -10,6 +10,7 @@ import { ListRow, type RowAction } from "@/components/ui/list-row";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import type { GroupDetail, Member } from "@/server/groups";
+import type { Ledger } from "@/server/ledger";
 import {
   addGhostMember,
   leaveGroup,
@@ -21,6 +22,7 @@ import {
   type ActionResult,
 } from "@/server/actions";
 import { InviteSheet } from "./invite-sheet";
+import { LedgerView } from "./ledger-view";
 
 const dateFormat = new Intl.DateTimeFormat("en-PK", { day: "numeric", month: "short" });
 
@@ -31,7 +33,7 @@ type SheetState =
   | { kind: "invite"; target?: Member }
   | { kind: "rename-member"; member: Member };
 
-export function GroupView({ group }: { group: GroupDetail }) {
+export function GroupView({ group, ledger }: { group: GroupDetail; ledger: Ledger }) {
   const toast = useToast();
   const [sheet, setSheet] = useState<SheetState>({ kind: "none" });
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -114,16 +116,22 @@ export function GroupView({ group }: { group: GroupDetail }) {
         )}
       </div>
 
-      <div className="mb-3 flex flex-wrap gap-2">
-        <Button leadingIcon={<PlusIcon size={18} />} onClick={() => setSheet({ kind: "invite" })}>
+      <LedgerView groupId={group.id} ledger={ledger} />
+
+      <div className="mt-8 mb-3 flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          leadingIcon={<PlusIcon size={18} />}
+          onClick={() => setSheet({ kind: "invite" })}
+        >
           Invite people
         </Button>
-        <Button variant="secondary" onClick={() => setSheet({ kind: "add-ghost" })}>
+        <Button variant="ghost" onClick={() => setSheet({ kind: "add-ghost" })}>
           Add someone by name
         </Button>
       </div>
 
-      <section aria-labelledby="members-heading" className="mt-8">
+      <section aria-labelledby="members-heading" className="mt-4">
         <h2 id="members-heading" className="mb-2 text-sm font-medium text-muted">
           Members
         </h2>

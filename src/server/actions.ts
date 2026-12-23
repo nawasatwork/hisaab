@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { toAppError } from "@/db/errors";
+import { DEFAULT_CURRENCY, isCurrency, type Currency } from "@/domain/currency";
 import { withUser } from "@/db/with-user";
 import { serverEnv } from "@/env";
 import { safeNext } from "@/lib/safe-next";
@@ -68,11 +69,14 @@ export async function signOut(): Promise<void> {
 
 export async function createGroup(_: unknown, form: FormData): Promise<ActionResult> {
   const user = await signedIn();
+  const chosen = str(form, "currency") || DEFAULT_CURRENCY;
+  if (!isCurrency(chosen)) return { ok: false, error: "Choose a currency from the list." };
+  const currency: Currency = chosen;
   const result = await run(async () => {
     await enforceRateLimit(`group:create:${user.id}`, ...LIMITS.createGroup);
     return withUser(user.id, async (tx) => {
       const { rows } = await tx.execute<{ id: string }>(
-        sql`select app.create_group(${str(form, "name")}, ${user.name}) as id`,
+        sql`select app.create_group(${str(form, "name")}, ${user.name}, null, ${currency}) as id`,
       );
       return rows[0]!.id;
     });
