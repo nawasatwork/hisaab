@@ -19,7 +19,14 @@ function record(
   from: string,
   to: string,
   amount: number,
-  options: { id?: string; method?: string | null; note?: string | null; day?: string } = {},
+  options: {
+    id?: string;
+    method?: string | null;
+    note?: string | null;
+    day?: string;
+    /** Recorded from a suggestion worked out at this seq. Omitted: no check. */
+    basedOnSeq?: number;
+  } = {},
 ) {
   return call<string>(
     userId,
@@ -32,7 +39,19 @@ function record(
     options.day ?? "2026-12-21",
     options.method ?? null,
     options.note ?? null,
+    ...(options.basedOnSeq === undefined ? [] : [options.basedOnSeq]),
   );
+}
+
+/** The seq of the group's last ledger event, as the app reads it. */
+async function ledgerSeq(userId: string, groupId: string) {
+  return asUser(userId, async (db) => {
+    const { rows } = await db.query<{ seq: string }>(
+      "select coalesce(max(seq), 0) as seq from ledger_events where group_id = $1",
+      [groupId],
+    );
+    return Number(rows[0]!.seq);
+  });
 }
 
 function addEqualExpense(g: Group, payer: string, amount: number, members: string[]) {
@@ -173,6 +192,59 @@ describe("double submit", () => {
     expect(
       await sqlState(record(g.member, g.groupId, g.memberMemberId, g.adminMemberId, 200, { id })),
     ).toBe("HA409");
+  });
+});
+
+describe("recording a suggestion that is out of date", () => {
+  it("makes one payment when two people record the same suggestion at once", async () => {
+    const g = await groupWithDebts();
+    const seq = await ledgerSeq(g.member, g.groupId);
+    // Ayesha and Bilal both tap Record on "Bilal pays Ayesha Rs 300", each
+    // with their own form (so their own payment id).
+    const results = await Promise.allSettled(
+      [g.admin, g.member].map((user) =>
+        record(user, g.groupId, g.memberMemberId, g.adminMemberId, 30_000, { basedOnSeq: seq }),
+      ),
+    );
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r) => r.status === "rejected");
+    expect((refused?.reason as { code?: string }).code).toBe("HA412");
+    expect(await count("select count(*) from settlements where group_id = $1", g.groupId)).toBe(1);
+    expect((await balances(g.admin, g.groupId))[g.memberMemberId]).toBe(0);
+  });
+
+  it("refuses after any ledger write, and accepts the fresh seq", async () => {
+    const g = await groupWithDebts();
+    const seq = await ledgerSeq(g.member, g.groupId);
+    await addEqualExpense(g, g.memberMemberId, 20_000, [g.adminMemberId, g.memberMemberId]);
+    const pay = (basedOnSeq: number) =>
+      record(g.member, g.groupId, g.memberMemberId, g.adminMemberId, 100, { basedOnSeq });
+    expect(await sqlState(pay(seq))).toBe("HA412");
+    expect(await count("select count(*) from settlements where group_id = $1", g.groupId)).toBe(0);
+    await expect(pay(await ledgerSeq(g.member, g.groupId))).resolves.toBeTypeOf("string");
+  });
+
+  it("skips the check for a payment not started from a suggestion", async () => {
+    const g = await groupWithDebts();
+    await addEqualExpense(g, g.memberMemberId, 20_000, [g.adminMemberId, g.memberMemberId]);
+    await expect(
+      record(g.member, g.groupId, g.memberMemberId, g.adminMemberId, 100),
+    ).resolves.toBeTypeOf("string");
+  });
+
+  it("still answers a retry of a recorded suggestion with its id", async () => {
+    const g = await groupWithDebts();
+    const id = randomUUID();
+    const seq = await ledgerSeq(g.member, g.groupId);
+    const send = () =>
+      record(g.member, g.groupId, g.memberMemberId, g.adminMemberId, 30_000, {
+        id,
+        basedOnSeq: seq,
+      });
+    await send();
+    // Its own event moved the seq on; the retry is recognised before the check.
+    await expect(send()).resolves.toBe(id);
+    expect(await count("select count(*) from settlements where id = $1", id)).toBe(1);
   });
 });
 

@@ -49,6 +49,12 @@ export type PaymentSummary = {
 
 export type Ledger = {
   currency: Currency;
+  /**
+   * The seq of the last ledger event when this was read (0 for none). A
+   * payment recorded from a settle-up suggestion sends it back, and the
+   * database refuses if the ledger has moved on since (ADR 0010).
+   */
+  seq: number;
   members: LedgerMember[];
   balances: Balance[];
   expenses: ExpenseSummary[];
@@ -130,6 +136,13 @@ export async function getLedger(userId: string, groupId: string): Promise<Ledger
     const currency = group.rows[0]?.currency;
     if (!currency) return null;
 
+    // Read before the balances: each statement sees its own snapshot, and a
+    // write landing in between must leave seq older than the balances (a
+    // needless refresh), never newer (a missed change).
+    const seqRow = await tx.execute<{ seq: string }>(
+      sql`select coalesce(max(seq), 0) as seq from ledger_events where group_id = ${groupId}`,
+    );
+
     const members = await loadMembers(tx, userId, groupId);
     const me = members.find((m) => m.isMe);
 
@@ -176,6 +189,7 @@ export async function getLedger(userId: string, groupId: string): Promise<Ledger
 
     return {
       currency,
+      seq: Number(seqRow.rows[0]?.seq ?? 0),
       members,
       balances,
       expenses: expenseRows.rows.map((r) => ({

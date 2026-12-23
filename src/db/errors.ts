@@ -4,13 +4,15 @@
  * anything else (a bug, an outage) to surface as a real failure.
  */
 export type AppErrorKind =
-  "unauthenticated" | "forbidden" | "not_found" | "conflict" | "invalid" | "rate_limited";
+  "unauthenticated" | "forbidden" | "not_found" | "conflict" | "stale" | "invalid" | "rate_limited";
 
 const KINDS: Record<string, AppErrorKind> = {
   HA401: "unauthenticated",
   HA403: "forbidden",
   HA404: "not_found",
   HA409: "conflict",
+  /** What the client acted on is out of date (a settle-up suggestion). */
+  HA412: "stale",
   HA422: "invalid",
 };
 

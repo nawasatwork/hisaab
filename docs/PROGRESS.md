@@ -10,7 +10,7 @@ _Last updated: 2026-12-23_
 | M1  | Design system and motion language  | **Done**: [PR #3](https://github.com/nawasatwork/hisaab/pull/3) merged 2026-12-23                                                                             |
 | M2  | Auth, groups, invites (online)     | **Done**: [PR #4](https://github.com/nawasatwork/hisaab/pull/4) merged 2026-12-23; email fix in PR #5                                                         |
 | M3  | Ledger: expenses, splits, balances | **Done**: [PR #6](https://github.com/nawasatwork/hisaab/pull/6) reviewed, landed on main via [PR #7](https://github.com/nawasatwork/hisaab/pull/7) 2026-12-23 |
-| M4  | Settle up and debt simplification  | **In review**                                                                                                                                                 |
+| M4  | Settle up and debt simplification  | **Done**: [PR #8](https://github.com/nawasatwork/hisaab/pull/8) merged 2026-12-23; stale-suggestion fix in a follow-up PR                                     |
 | M5  | Real-time                          | Not started                                                                                                                                                   |
 | M6  | Offline-first sync engine          | Not started                                                                                                                                                   |
 | M7  | PWA and performance                | Not started                                                                                                                                                   |
@@ -76,9 +76,10 @@ Measured locally: 149 unit tests, 69 integration tests (23 for the ledger), 18 e
 - [x] Balances include payments and still sum to zero; recording every suggestion settles a real group exactly (integration test)
 - [x] "Remind on WhatsApp" link (wa.me, nothing sent automatically); an "all settled" moment
 - [x] Explain-back: [debt-simplification.md](explain/debt-simplification.md)
-- [ ] Preview verified, PR approved (tech lead)
+- [x] Preview verified, PR approved (tech lead)
+- [x] Follow-up: recording a stale suggestion is refused instead of paying twice
 
-Measured locally: 162 unit tests, 82 integration tests (13 for payments), 19 e2e tests on the production build, all passing. Worst-case suggestion time at 15 people: median 0.79 ms over 50 runs (development laptop, Node 26; phones not yet measured, M7).
+Measured locally after the follow-up: 162 unit tests, 86 integration tests (17 for payments), 20 e2e tests on the production build, all passing. Worst-case suggestion time at 15 people: median 0.79 ms over 50 runs (development laptop, Node 26; phones not yet measured, M7).
 
 ## Decisions
 
@@ -100,7 +101,8 @@ Pending (raised at the milestone that needs them):
 - `eslint-config-next@16.5` pulls in plugins whose peer ranges don't list ESLint 10 yet. Lint runs and passes; it's a warning only.
 - **Times are shown in Pakistan time** (Asia/Karachi) on the expense history, so server and browser render the same text. Revisit if Hisaab gets users elsewhere.
 - **The group screen lists the latest 200 expenses.** Paging arrives with M6's incremental sync.
-- **Two people recording the same suggestion at once makes two payments.** Accepted with instant recording (ADR 0010); either can be deleted, and M5's live updates make it rarer.
+- **Fixed: two people recording the same suggestion at once made two payments.** Recording from a suggestion now refuses if the ledger moved on, and shows fresh suggestions (ADR 0010, decision 4).
+- **Flaky e2e fixed:** the invite "1 of 5 used" lookup in `groups.spec.ts` sometimes matched a hidden copy of the previous screen; it's now scoped to `main`.
 - **Stacked PRs:** #6 merged into #5's branch instead of `main` because head branches aren't deleted on merge; it landed via #7. PRs are no longer stacked.
 - Migrations run in the Vercel build. That's fine while the schema is small. Expand-then-contract practice comes in M8.
 - Lighthouse in CI uses Lighthouse's default mobile throttling (simulated), not a 3G profile. A 3G/low-end CPU profile comes in M7.
