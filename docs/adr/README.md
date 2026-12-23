@@ -12,5 +12,6 @@
 | [0008](0008-authorization-model.md)           | RLS for reads, checked definer functions for writes, ghost members, hashed invites | Accepted |
 | [0009](0009-ledger-and-splits.md)             | Append-only expense versions, exact largest-remainder splits, derived balances     | Accepted |
 | [0010](0010-settle-up.md)                     | Payments in the ledger, optimal settle-up suggestions, WhatsApp reminder links     | Accepted |
+| [0011](0011-live-updates.md)                  | Live updates: signed nudges, page refresh on change, presence                      | Accepted |
 
 Every option considered had to be **free** (a project constraint).

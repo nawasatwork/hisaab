@@ -16,6 +16,6 @@ One document per core module, written so the tech lead can defend every line in 
 | Ledger (append-only events) | M3        | [written](ledger.md)              |
 | Idempotency                 | M3        | [in ledger.md](ledger.md)         |
 | Debt simplification         | M4        | [written](debt-simplification.md) |
-| Real-time nudges            | M5        | not started                       |
+| Real-time nudges            | M5        | [written](realtime.md)            |
 | Sync engine                 | M6        | not started                       |
 | Conflict resolution         | M6        | not started                       |
