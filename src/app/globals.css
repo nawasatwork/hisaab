@@ -1,1 +1,189 @@
 @import "tailwindcss";
+
+/*
+ * Hisaab design tokens: direction "Jaali" (ADR 0006).
+ *
+ * Source of truth for colour: the two blocks below (light, then dark).
+ * src/design/contrast.test.ts parses THIS file and fails CI if any text pair
+ * drops below WCAG AA, so edit colours here and nowhere else.
+ *
+ * Theme resolution: an inline script in <head> (src/design/theme-script.ts)
+ * sets data-theme="light"|"dark" on <html> before first paint, resolving
+ * "system" with matchMedia. CSS therefore needs exactly one dark block and no
+ * duplicated prefers-color-scheme copy.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #f2f4f1;
+  --surface: #ffffff;
+  --surface-sunken: #e8ece8;
+  --overlay: rgb(12 17 16 / 0.45);
+
+  /* Text */
+  --ink: #14201c;
+  --muted: #5b6b65;
+
+  /* Lines. border: decorative hairline. border-strong: meets 3:1 for control edges. */
+  --border: #dde3de;
+  --border-strong: #7e8e87;
+
+  /* Brand */
+  --primary: #2e5e4e;
+  --primary-hover: #264f41;
+  --on-primary: #ffffff;
+  --primary-soft: #e3ece8;
+  --accent: #9a5225;
+
+  /* Meaning */
+  --positive: #26704f;
+  --negative: #b0413e;
+  --warning: #8a5a00;
+  --positive-soft: #e2f0e8;
+  --negative-soft: #f6e4e3;
+  --warning-soft: #f5ecd9;
+
+  /* Texture */
+  --lattice: #2e5e4e;
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgb(20 32 28 / 0.05), 0 8px 24px -12px rgb(20 32 28 / 0.14);
+  --shadow-float: 0 2px 6px rgb(20 32 28 / 0.08), 0 18px 40px -16px rgb(20 32 28 / 0.32);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0c1110;
+  --surface: #141b19;
+  --surface-sunken: #101614;
+  --overlay: rgb(0 0 0 / 0.6);
+
+  --ink: #e7eeea;
+  --muted: #93a39c;
+
+  --border: #23302c;
+  --border-strong: #5f726b;
+
+  --primary: #7cc4a8;
+  --primary-hover: #95d3ba;
+  --on-primary: #0c1110;
+  --primary-soft: #1a2b25;
+  --accent: #e39a64;
+
+  --positive: #6fd3a4;
+  --negative: #f08a84;
+  --warning: #e5b567;
+  --positive-soft: #14281f;
+  --negative-soft: #2c1918;
+  --warning-soft: #2a2213;
+
+  --lattice: #7cc4a8;
+
+  /* Dark surfaces need stronger, darker shadows to read as depth at all. */
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px -12px rgb(0 0 0 / 0.6);
+  --shadow-float: 0 2px 8px rgb(0 0 0 / 0.45), 0 22px 48px -16px rgb(0 0 0 / 0.75);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-overlay: var(--overlay);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative-soft: var(--negative-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-lattice: var(--lattice);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-float: var(--shadow-float);
+
+  /* next/font exposes these on <html>. */
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-urdu: var(--font-urdu-numerals), "Noto Naskh Arabic", serif;
+}
+
+@theme {
+  /* Shape: controls 14px, cards 20px, sheets 28px. */
+  --radius-control: 0.875rem;
+  --radius-card: 1.25rem;
+  --radius-sheet: 1.75rem;
+
+  /* Type scale additions (Tailwind's defaults cover body sizes). */
+  --text-amount-sm: 1.0625rem;
+  --text-amount-sm--line-height: 1.3;
+  --text-amount-md: 1.75rem;
+  --text-amount-md--line-height: 1.1;
+  --text-amount-lg: 2.75rem;
+  --text-amount-lg--line-height: 1;
+
+  /*
+   * Motion for CSS-driven transitions. Springs for Motion live in
+   * src/design/motion.ts. Every named curve decelerates without overshoot.
+   */
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --duration-tap: 120ms;
+  --duration-base: 220ms;
+  --duration-slow: 360ms;
+
+  /* Skeleton shimmer: moves a highlight across with transform only. */
+  --animate-shimmer: shimmer 1.6s var(--ease-glide) infinite;
+  @keyframes shimmer {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      /* Combined with the element's -100% `translate`, this sweeps -100% → +100%. */
+      transform: translateX(200%);
+    }
+  }
+}
+
+/*
+ * `reduced:` variant: applies when the OS asks for reduced motion, or when the
+ * /design page forces it (data-motion="reduced" on <html>). Reduced motion in
+ * Hisaab means calmer, not none: transforms become short fades.
+ */
+@custom-variant reduced {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  &:where([data-motion="reduced"] *) {
+    @slot;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+  }
+  /* One visible focus style everywhere: a 2px ring offset from the element. */
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--primary-soft);
+  }
+}

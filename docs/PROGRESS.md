@@ -7,7 +7,7 @@ _Last updated: 2026-12-23_
 |     | Milestone                          | Status                                                                                                          |
 | --- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | M0  | Foundations and decisions          | **Done**: [PR #1](https://github.com/nawasatwork/hisaab/pull/1) merged 2026-12-22; region fix in a follow-up PR |
-| M1  | Design system and motion language  | Not started                                                                                                     |
+| M1  | Design system and motion language  | **In review**: [PR #3](https://github.com/nawasatwork/hisaab/pull/3), `/design` awaiting tech-lead approval     |
 | M2  | Auth, groups, invites (online)     | Not started                                                                                                     |
 | M3  | Ledger: expenses, splits, balances | Not started                                                                                                     |
 | M4  | Settle up and debt simplification  | Not started                                                                                                     |
@@ -31,15 +31,26 @@ _Last updated: 2026-12-23_
 - [x] App deployed. Vercel was connected after PR #1's last push, so the first deploy was production rather than a preview; previews run on every PR from now on. Production `/api/health` returns ok, and the E2E smoke suite passes against it.
 - [x] Real-time worker deployed by `deploy-realtime.yml`; health ok
 
+## M1 "done when" checklist
+
+- [x] Three directions rendered, one chosen (Jaali, ADR 0006); the temporary `/directions` pages are removed and the reference renders are kept in `docs/design/`
+- [x] Tokens for both themes, with a CI contrast test over every text pair
+- [x] Motion language: three critically damped springs (tested), reduced motion = calmer
+- [x] Components: button, input, sheet (drag to dismiss), dialog, list row (swipe actions), avatar stack, amount (rolling digits), toast, empty state, skeleton
+- [x] `/design` shows all of them, with a theme switcher and a reduced-motion toggle
+- [x] Component tests (Testing Library) and e2e a11y checks (axe in both themes, focus handling, no theme flash)
+- [ ] Deployed and approved by the tech lead
+
+Measured locally on the production build (Lighthouse 0.18 CLI, mobile, simulated throttling, median of 3 runs): `/` and `/design` both 100 for performance, accessibility, best practices and SEO. `/design`: LCP 758 ms, TBT 85 ms, CLS 0.010.
+
 ## Decisions
 
-Made: see the [ADR index](adr/README.md). Project constraint: **strictly free**.
+Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. Project constraint: **strictly free**.
 
 Region: Singapore for Vercel functions (pinned in `vercel.json`) and Neon. Based on a small measurement (see SETUP.md).
 
 Pending (raised at the milestone that needs them):
 
-- M1: design direction (2–3 rendered options)
 - M2: auth library (Better Auth likely); members who haven't signed up yet ("ghost members"), yes or no
 - M3: currency scope (one currency per group, PKR default, proposed)
 - M6: conflict rule for concurrent edits of the same expense

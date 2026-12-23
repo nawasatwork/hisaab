@@ -1,4 +1,6 @@
-// M0 placeholder. The real landing page arrives in M9 and the design system in M1.
+import Link from "next/link";
+
+// Placeholder. The real landing page arrives in M9.
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-4 px-6">
@@ -9,7 +11,12 @@ export default function Home() {
         Shared expenses for flatmates, friends and trips. Built to keep working when the network
         doesn&apos;t.
       </p>
-      <p className="text-sm opacity-80">Under construction.</p>
+      <p className="text-sm text-muted">
+        Under construction.{" "}
+        <Link href="/design" className="font-medium text-primary underline underline-offset-4">
+          See the design system
+        </Link>
+      </p>
     </main>
   );
 }

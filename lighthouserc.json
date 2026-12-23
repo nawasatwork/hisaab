@@ -3,7 +3,7 @@
     "collect": {
       "startServerCommand": "pnpm start",
       "startServerReadyPattern": "Ready",
-      "url": ["http://localhost:3000/"],
+      "url": ["http://localhost:3000/", "http://localhost:3000/design"],
       "numberOfRuns": 3
     },
     "assert": {
