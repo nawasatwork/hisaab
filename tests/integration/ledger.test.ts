@@ -134,9 +134,16 @@ describe("adding expenses and deriving balances", () => {
     });
 
     const b = await balances(g.member, g.groupId);
-    // Rs 100 / 3 = 3333.33…: one person carries the extra paisa.
+    // Rs 100 / 3 = 3333.33…: the extra paisa goes to the lowest member id
+    // (ids are random, so derive who that is rather than assume it).
+    const lowest = [...everyone].sort()[0];
+    const share = (id: string) => (id === lowest ? 3_334 : 3_333);
+    expect(b).toEqual({
+      [g.adminMemberId]: 90_000 - 30_000 - share(g.adminMemberId),
+      [g.memberMemberId]: 10_000 - 30_000 - share(g.memberMemberId),
+      [g.ghostId]: -30_000 - share(g.ghostId),
+    });
     expect(b[g.adminMemberId]! + b[g.memberMemberId]! + b[g.ghostId]!).toBe(0);
-    expect(Object.values(b).sort((x, y) => x - y)).toEqual([-33_334, -23_333, 56_667]);
   });
 
   it("accepts every split type the maths produces", async () => {
