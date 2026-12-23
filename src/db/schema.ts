@@ -13,6 +13,7 @@
  * database should still read like Postgres.
  */
 import { sql } from "drizzle-orm";
+import { CURRENCIES, type Currency } from "../domain/currency";
 import {
   bigint,
   boolean,
@@ -113,13 +114,7 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "bytea",
 });
 
-/**
- * Currencies a group may use (ADR 0009: one per group, PKR by default).
- * All have 2-decimal minor units, so "paisa" means 1/100 of the unit for
- * every one of them and the split maths needs no per-currency cases.
- */
-export const CURRENCIES = ["PKR", "USD", "EUR", "GBP", "AED", "SAR", "CAD", "AUD"] as const;
-export type Currency = (typeof CURRENCIES)[number];
+export { CURRENCIES, type Currency };
 
 export const groups = pgTable(
   "groups",

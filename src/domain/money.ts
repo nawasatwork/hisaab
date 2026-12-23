@@ -3,6 +3,8 @@
  * Never floats: formatting splits the integer with integer arithmetic.
  */
 
+import { CURRENCY_LABELS, DEFAULT_CURRENCY, type Currency } from "./currency";
+
 export type Numerals = "latn" | "arabext";
 
 export type FormatOptions = {
@@ -12,8 +14,10 @@ export type FormatOptions = {
   paisa?: "auto" | "always" | "never";
   /** Prefix "+" for positive amounts (negatives always get a minus sign). */
   signed?: boolean;
-  /** Include the "Rs" label. */
+  /** Include the currency label ("Rs", "$", …). */
   currency?: boolean;
+  /** Which currency's label to show. Default PKR ("Rs"). */
+  code?: Currency;
 };
 
 export type MoneyParts = {
@@ -49,7 +53,13 @@ function grouper(numerals: Numerals): Intl.NumberFormat {
 /** Split an amount into display parts. Useful when parts are styled differently. */
 export function moneyParts(paisa: number, options: FormatOptions = {}): MoneyParts {
   assertPaisa(paisa);
-  const { numerals = "latn", paisa: paisaMode = "auto", signed = false, currency = true } = options;
+  const {
+    numerals = "latn",
+    paisa: paisaMode = "auto",
+    signed = false,
+    currency = true,
+    code = DEFAULT_CURRENCY,
+  } = options;
 
   const negative = paisa < 0;
   const abs = Math.abs(paisa);
@@ -63,7 +73,7 @@ export function moneyParts(paisa: number, options: FormatOptions = {}): MoneyPar
 
   return {
     sign: negative ? MINUS : signed && abs > 0 ? "+" : "",
-    currency: currency ? "Rs" : "",
+    currency: currency ? CURRENCY_LABELS[code] : "",
     rupees: f.format(whole),
     paisa: showPaisa ? `${decimal}${fractionDigits}` : "",
   };
@@ -74,4 +84,32 @@ export function formatMoney(paisa: number, options: FormatOptions = {}): string 
   const p = moneyParts(paisa, options);
   const amount = `${p.rupees}${p.paisa}`;
   return p.currency ? `${p.sign}${p.currency} ${amount}` : `${p.sign}${amount}`;
+}
+
+/**
+ * Parse what someone typed into paisa, with string arithmetic only:
+ * "1,250" → 125000, "99.5" → 9950, "Rs 0.05" → 5. Accepts Urdu digits and
+ * the Arabic decimal separator. Returns null for anything that isn't a
+ * positive amount with at most 2 decimals (no rounding of "1.005").
+ */
+export function parseMoney(input: string): number | null {
+  const normalized = input
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٫]/g, ".")
+    .replace(/[,٬\s]/g, "")
+    .replace(/^(rs|pkr|\$|€|£|aed|sar|ca\$|a\$)/i, "");
+  const match = /^(\d{1,12})(?:\.(\d{0,2}))?$/.exec(normalized);
+  if (!match) return null;
+  const whole = match[1]!;
+  const fraction = (match[2] ?? "").padEnd(2, "0");
+  const paisa = Number(whole) * 100 + Number(fraction);
+  return Number.isSafeInteger(paisa) && paisa > 0 ? paisa : null;
+}
+
+/** Paisa back to an editable string: 125050 → "1250.50", 125000 → "1250". */
+export function paisaToInput(paisa: number): string {
+  assertPaisa(paisa);
+  const whole = Math.trunc(paisa / 100);
+  const fraction = paisa % 100;
+  return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
 }

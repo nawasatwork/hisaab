@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, moneyParts } from "./money";
+import { formatMoney, moneyParts, paisaToInput, parseMoney } from "./money";
 
 describe("formatMoney", () => {
   it("formats whole rupees with thousands grouping", () => {
@@ -50,5 +50,38 @@ describe("moneyParts", () => {
       rupees: "1,250",
       paisa: ".50",
     });
+  });
+});
+
+describe("currencies", () => {
+  it("labels amounts with the group's currency", () => {
+    expect(formatMoney(125_050, { code: "USD" })).toBe("$ 1,250.50");
+    expect(formatMoney(-500, { code: "AED" })).toBe("−AED 5");
+    expect(formatMoney(500)).toBe("Rs 5");
+  });
+});
+
+describe("parseMoney", () => {
+  it("parses rupees and paisa without floating point", () => {
+    expect(parseMoney("1,250")).toBe(125_000);
+    expect(parseMoney("99.5")).toBe(9_950);
+    expect(parseMoney("0.05")).toBe(5);
+    expect(parseMoney("Rs 1,000.10")).toBe(100_010);
+    expect(parseMoney("۱۲۵٫۵۰")).toBe(12_550);
+    // 0.1 + 0.2 style traps: exact.
+    expect(parseMoney("0.29")).toBe(29);
+    expect(parseMoney("1234567.89")).toBe(123_456_789);
+  });
+
+  it("refuses what isn't a positive amount with at most 2 decimals", () => {
+    for (const bad of ["", "0", "0.00", "-5", "1.005", "abc", "1.2.3", "1e5", "Infinity"]) {
+      expect(parseMoney(bad), bad).toBeNull();
+    }
+  });
+
+  it("round-trips through paisaToInput", () => {
+    for (const paisa of [1, 5, 99, 100, 12_345, 100_000_000]) {
+      expect(parseMoney(paisaToInput(paisa))).toBe(paisa);
+    }
   });
 });
