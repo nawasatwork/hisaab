@@ -10,6 +10,13 @@ import { defineConfig, devices } from "@playwright/test";
 const externalBaseUrl = process.env.E2E_BASE_URL;
 const baseURL = externalBaseUrl ?? "http://localhost:3000";
 
+/**
+ * The real-time service runs locally in Cloudflare's own runtime (`wrangler
+ * dev`, no account needed), with a test-only secret shared with the app.
+ */
+const realtimeUrl = "http://127.0.0.1:8787";
+const realtimeSecret = "e2e-only-realtime-secret-not-a-real-secret";
+
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
@@ -27,11 +34,21 @@ export default defineConfig({
   ...(externalBaseUrl
     ? {}
     : {
-        webServer: {
-          command: "pnpm start",
-          url: baseURL,
-          reuseExistingServer: !process.env.CI,
-          timeout: 60_000,
-        },
+        webServer: [
+          {
+            command: `pnpm --filter hisaab-realtime exec wrangler dev --ip 127.0.0.1 --port 8787 --var REALTIME_SECRET:${realtimeSecret}`,
+            url: `${realtimeUrl}/health`,
+            env: { WRANGLER_SEND_METRICS: "false" },
+            reuseExistingServer: !process.env.CI,
+            timeout: 60_000,
+          },
+          {
+            command: "pnpm start",
+            url: baseURL,
+            env: { REALTIME_URL: realtimeUrl, REALTIME_SECRET: realtimeSecret },
+            reuseExistingServer: !process.env.CI,
+            timeout: 60_000,
+          },
+        ],
       }),
 });

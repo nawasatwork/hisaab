@@ -59,7 +59,7 @@ test("create a group, invite by link, join from another browser, leave", async (
   const bilal = await bilalContext.newPage();
   await bilal.goto(new URL(link).pathname);
   await expect(bilal.getByRole("heading", { name: "Flat 4B" })).toBeVisible();
-  await expect(bilal.getByText("Ayesha invited you")).toBeVisible();
+  await expect(bilal.getByRole("main").getByText("Ayesha invited you")).toBeVisible();
   await bilal.getByRole("link", { name: "Sign in to join" }).click();
   await signIn(bilal, newEmail("bilal"), "Bilal");
   await expect(bilal).toHaveURL(/\/join\//);
