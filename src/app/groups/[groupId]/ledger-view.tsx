@@ -22,7 +22,8 @@ import { SettleSheet } from "./settle-sheet";
 type Open =
   | { kind: "none" }
   | { kind: "expense" }
-  | { kind: "settle" }
+  /** stale: sent back because a recorded suggestion was out of date. */
+  | { kind: "settle"; stale?: boolean }
   | { kind: "payment"; prefill?: PaymentPrefill };
 
 type Activity =
@@ -219,6 +220,7 @@ export function LedgerView({
           />
           <SettleSheet
             open={open.kind === "settle"}
+            stale={open.kind === "settle" && open.stale === true}
             onClose={close}
             currency={ledger.currency}
             groupName={groupName}
@@ -226,7 +228,10 @@ export function LedgerView({
             balances={ledger.balances}
             members={ledger.members}
             onRecord={(p: Payment) =>
-              show({ kind: "payment", prefill: { fromId: p.from, toId: p.to, amount: p.amount } })
+              show({
+                kind: "payment",
+                prefill: { fromId: p.from, toId: p.to, amount: p.amount, basedOnSeq: ledger.seq },
+              })
             }
             onRecordOther={() => show({ kind: "payment" })}
           />
@@ -238,6 +243,11 @@ export function LedgerView({
             currency={ledger.currency}
             members={ledger.members}
             prefill={open.kind === "payment" ? open.prefill : undefined}
+            onStale={() => {
+              // Fetch the new balances; the settle sheet recomputes from them.
+              router.refresh();
+              setOpen({ kind: "settle", stale: true });
+            }}
           />
         </>
       )}

@@ -25,6 +25,7 @@ The rules from M3 still hold: integer paisa, append-only history, and integrity 
 3. **WhatsApp reminders: a plain `https://wa.me/?text=…` link.** It opens WhatsApp with a ready-made message, and the person picks the contact and presses send.
    - It's free, needs no API or account, and sends nothing automatically.
    - Hisaab never learns anyone's phone number.
+4. **Stale suggestions are refused (added after M4 shipped, 2026-12-23).** Two people tapping Record on the same suggestion at once used to create two payments, which silently made the balances wrong. Now recording from a suggestion refuses if the ledger moved on since the suggestion was worked out, and the person sees fresh suggestions. No confirmation step was added: the normal path is unchanged.
 
 ## Design
 
@@ -37,6 +38,7 @@ The rules from M3 still hold: integer paisa, append-only history, and integrity 
 - **Functions**:
   - `app.record_payment` is idempotent: the same id and content returns the existing payment; the same id with different content is refused.
   - `app.revise_payment` and `app.delete_payment` take the version the editor saw, and recognise their own retries.
+  - **Stale check** (`drizzle/0009_stale_settle_check.sql`): the group screen reads the seq of the last ledger event before the balances. A payment started from a suggestion sends that seq back. `app.record_payment` locks the group's counter row (the row every ledger write already upserts, so writers in one group queue on it) and refuses with `HA412` if the seq differs. The check and the write are atomic. A retry of a payment already recorded is recognised before the check. Payments not started from a suggestion skip it.
 - **Balances**: `app.group_balances` adds payments. The person who paid back is credited; the person who received is debited. Balances still sum to zero.
 - **Suggestions** are computed from balances by the pure `suggestPayments` (`src/domain/settle.ts`). They're advice, not records: nothing is stored until someone records a payment, which can be partial.
 
@@ -44,4 +46,5 @@ The rules from M3 still hold: integer paisa, append-only history, and integrity 
 
 - Settling is just more ledger history: auditable, and safe to replay in M6's sync.
 - Optimal suggestions sometimes ask someone to pay a person they never shared an expense with. That is the nature of simplification. Every suggestion shows who pays whom and how much, and recording one is always the person's choice.
+- A payment recorded from a suggestion is refused after _any_ ledger write since, even an unrelated expense. That costs a needless refresh now and then, and it's always safe: the person sees suggestions based on the current balances.
 - The 15-person limit is a performance guard, not a correctness one. Above it, suggestions are still correct and at most n − 1 payments, just not always the fewest.

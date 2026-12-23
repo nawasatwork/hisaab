@@ -25,8 +25,11 @@ export type PaymentDraft = {
   note: string | null;
 };
 
-/** A suggestion to start from: who pays whom, and how much. */
-export type PaymentPrefill = { fromId: string; toId: string; amount: number };
+/**
+ * A suggestion to start from: who pays whom, and how much, and the ledger
+ * seq it was worked out from (the database refuses if that's out of date).
+ */
+export type PaymentPrefill = { fromId: string; toId: string; amount: number; basedOnSeq: number };
 
 type Props = {
   open: boolean;
@@ -37,6 +40,8 @@ type Props = {
   initial?: PaymentDraft | undefined;
   prefill?: PaymentPrefill | undefined;
   onSaved?: (paymentId: string) => void;
+  /** The suggestion this started from is out of date: show fresh ones. */
+  onStale?: () => void;
 };
 
 const nameOf = (m: LedgerMember) =>
@@ -57,6 +62,7 @@ export function PaymentSheet({
   initial,
   prefill,
   onSaved,
+  onStale,
 }: Props) {
   const toast = useToast();
   const [pending, startTransition] = useTransition();
@@ -91,6 +97,7 @@ export function PaymentSheet({
         groupId,
         paymentId,
         expectedVersion: initial?.version ?? null,
+        basedOnSeq: initial ? null : (prefill?.basedOnSeq ?? null),
         fromId,
         toId,
         amount,
@@ -99,6 +106,7 @@ export function PaymentSheet({
         note: note.trim() || null,
       });
       if (!result.ok) {
+        if (result.stale && onStale) return onStale();
         setError(result.error);
         return;
       }

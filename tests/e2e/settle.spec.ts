@@ -103,3 +103,48 @@ test("settle up from suggestions, remind on WhatsApp, edit and delete a payment"
   await expect(page.getByRole("heading", { level: 1, name: "Flat 4B" })).toBeVisible();
   await expect(myBalance(page)).toContainText("Rs 300");
 });
+
+test("recording a suggestion someone already recorded refreshes instead of paying twice", async ({
+  page,
+}) => {
+  await page.goto("/sign-in");
+  await signIn(page, newEmail("stale"), "Ayesha");
+  await page.getByRole("button", { name: "Make your first group" }).click();
+  await page.getByRole("textbox", { name: "Group name" }).fill("Trip");
+  await page.getByRole("button", { name: "Create group" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Trip" })).toBeVisible();
+  await addGhost(page, "Hamza");
+  await page.getByRole("button", { name: "Add expense" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add expense" });
+  await sheet.getByRole("textbox", { name: "Description" }).fill("Fuel");
+  await sheet.getByRole("textbox", { name: "Amount", exact: true }).fill("600");
+  await sheet.getByRole("button", { name: "Add expense" }).click();
+  await expect(myBalance(page)).toContainText("Rs 300");
+
+  // A second screen on the same group, as another member would have.
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  for (const screen of [page, other]) {
+    await screen.getByRole("button", { name: "Settle up" }).click();
+    await screen
+      .getByRole("dialog", { name: "Settle up" })
+      .getByRole("button", { name: "Record", exact: true })
+      .click();
+  }
+
+  // The first screen records it; the second is told and shown fresh suggestions.
+  await page
+    .getByRole("dialog", { name: "Record a payment" })
+    .getByRole("button", { name: "Record payment" })
+    .click();
+  await expect(myBalance(page)).toContainText("Everyone is settled up.");
+  await other
+    .getByRole("dialog", { name: "Record a payment" })
+    .getByRole("button", { name: "Record payment" })
+    .click();
+  const settle = other.getByRole("dialog", { name: "Settle up" });
+  await expect(settle.getByRole("status")).toContainText("The balances just changed");
+  await expect(settle).toContainText("Everyone is settled up.");
+  await settle.getByRole("button", { name: "Close" }).click();
+  await expect(other.getByRole("button", { name: /paid you/ })).toHaveCount(1);
+});

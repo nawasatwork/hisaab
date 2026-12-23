@@ -15,7 +15,10 @@ import { guarded } from "./ledger-guard";
  * once. The database checks membership, the amount and the history rules.
  */
 
-export type PaymentResult = { ok: true; paymentId: string } | { ok: false; error: string };
+export type PaymentResult =
+  | { ok: true; paymentId: string }
+  /** stale: recorded from a suggestion, but the balances have changed since. */
+  | { ok: false; error: string; stale?: true };
 
 const uuid = z.uuid();
 
@@ -24,6 +27,12 @@ const paymentSchema = z.object({
   /** Chosen by the client when the form opens: the idempotency key. */
   paymentId: uuid,
   expectedVersion: z.int().min(1).nullable(),
+  /**
+   * For a new payment started from a settle-up suggestion: the seq of the
+   * last ledger event the suggestion was worked out from. The database
+   * refuses if the ledger has moved on since.
+   */
+  basedOnSeq: z.int().min(0).nullable(),
   fromId: uuid,
   toId: uuid,
   amount: z.int().min(1).max(MAX_EXPENSE_PAISA),
@@ -56,7 +65,9 @@ export async function savePayment(input: PaymentInput): Promise<PaymentResult> {
       const content = sql`${p.fromId}, ${p.toId}, ${p.amount}, ${p.settledOn}::date,
         ${p.method}, ${p.note}`;
       if (p.expectedVersion === null) {
-        await tx.execute(sql`select app.record_payment(${p.paymentId}, ${p.groupId}, ${content})`);
+        await tx.execute(
+          sql`select app.record_payment(${p.paymentId}, ${p.groupId}, ${content}, ${p.basedOnSeq})`,
+        );
       } else {
         await requireInGroup(tx, p.paymentId, p.groupId);
         await tx.execute(
@@ -66,7 +77,12 @@ export async function savePayment(input: PaymentInput): Promise<PaymentResult> {
       return p.paymentId;
     }),
   );
-  if (!result.ok) return result;
+  if (!result.ok) {
+    if (result.kind === "stale") {
+      return { ok: false, error: "The balances just changed.", stale: true };
+    }
+    return { ok: false, error: result.error };
+  }
   revalidatePath(`/groups/${p.groupId}`);
   return { ok: true, paymentId: result.value };
 }

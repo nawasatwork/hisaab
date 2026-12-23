@@ -12,6 +12,8 @@ import type { Balance, LedgerMember } from "@/server/ledger";
 
 type Props = {
   open: boolean;
+  /** Reopened because a recorded suggestion was out of date. */
+  stale?: boolean;
   onClose: () => void;
   currency: Currency;
   groupName: string;
@@ -29,6 +31,7 @@ type Props = {
  */
 export function SettleSheet({
   open,
+  stale = false,
   onClose,
   currency,
   groupName,
@@ -50,6 +53,11 @@ export function SettleSheet({
 
   return (
     <Sheet open={open} onClose={onClose} title="Settle up">
+      {stale && (
+        <p role="status" className="mb-3 rounded-control bg-surface-sunken px-3 py-2 text-sm">
+          The balances just changed, so nothing was recorded. These suggestions are up to date.
+        </p>
+      )}
       {suggestions.length === 0 ? (
         <p className="py-6 text-center text-[15px] text-muted">Everyone is settled up.</p>
       ) : (
