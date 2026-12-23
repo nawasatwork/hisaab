@@ -74,7 +74,8 @@ test("create a group, invite by link, join from another browser, leave", async (
   await expect(
     page.getByRole("region", { name: "Members" }).getByText("Bilal", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/1 of 5 used/)).toBeVisible();
+  // Scoped: a hidden copy of the previous screen can stay mounted beside it.
+  await expect(page.getByRole("main").getByText(/1 of 5 used/)).toBeVisible();
 
   // Bilal leaves; the group disappears from his list.
   await bilal.getByRole("button", { name: "Leave group" }).click();
