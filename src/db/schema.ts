@@ -14,6 +14,7 @@
  */
 import { sql } from "drizzle-orm";
 import { CURRENCIES, type Currency } from "../domain/currency";
+import { PAYMENT_METHODS, type PaymentMethod } from "../domain/payments";
 import {
   bigint,
   boolean,
@@ -319,8 +320,7 @@ export const expenseSplits = pgTable(
  * drizzle/0008_*.sql.
  */
 
-export const PAYMENT_METHODS = ["cash", "bank", "jazzcash", "easypaisa", "other"] as const;
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export { PAYMENT_METHODS, type PaymentMethod };
 
 export const settlements = pgTable(
   "settlements",
