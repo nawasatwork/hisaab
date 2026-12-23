@@ -68,13 +68,13 @@ describe("schema guards", () => {
     expect(await sqlState(auth.query("select app.create_group('x', 'y')"))).toBe("42501");
   });
 
-  it("lets hisaab_auth call exactly one app function: the rate-limit counter", async () => {
+  it("lets hisaab_auth call no app functions at all", async () => {
     const { rows } = await owner.query<{ proname: string }>(
       `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname in ('app', 'internal', 'public')
          and has_function_privilege('hisaab_auth', p.oid, 'EXECUTE')`,
     );
-    expect(rows.map((r) => r.proname)).toEqual(["hit_rate_limit"]);
+    expect(rows.map((r) => r.proname)).toEqual([]);
   });
 
   it("does not let hisaab_app write directly, even into its own group", async () => {
