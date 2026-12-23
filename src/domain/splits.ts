@@ -14,7 +14,7 @@ export const MAX_EXPENSE_PAISA = 10_000_000_000;
 export const FULL_PERCENT_BP = 10_000;
 
 export type SplitSpec =
-  | { type: "equal"; members: string[] }
+  | { type: "equal"; members: readonly string[] }
   /** Positive whole shares, e.g. { a: 2, b: 1 } for "a pays double". */
   | { type: "shares"; shares: Record<string, number> }
   /** Basis points (1% = 100), summing to exactly 10,000. */
@@ -101,7 +101,7 @@ export function allocateByWeights(total: number, weights: Record<string, number>
   return result;
 }
 
-function fromList(members: string[]): Record<string, number> {
+function fromList(members: readonly string[]): Record<string, number> {
   const unique = new Set(members);
   if (unique.size !== members.length) {
     throw new SplitError("duplicate_member", "Someone is listed twice.");
