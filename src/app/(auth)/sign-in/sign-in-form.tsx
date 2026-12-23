@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { requestSignInCode } from "@/server/sign-in";
 
 type Step = { kind: "email" } | { kind: "code"; email: string };
 
@@ -46,9 +47,9 @@ export function SignInForm({ next, googleEnabled }: { next: string; googleEnable
   async function sendCode(email: string) {
     setBusy(true);
     setError(undefined);
-    const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" });
+    const result = await requestSignInCode(email);
     setBusy(false);
-    if (error) return setError(messageFor(error));
+    if (!result.ok) return setError(result.error);
     setStep({ kind: "code", email });
     setResendIn(RESEND_AFTER_SECONDS);
     requestAnimationFrame(() => codeRef.current?.focus());
@@ -56,7 +57,9 @@ export function SignInForm({ next, googleEnabled }: { next: string; googleEnable
 
   async function onEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
+    const email = String(new FormData(event.currentTarget).get("email") ?? "")
+      .trim()
+      .toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError("Enter a full email address.");
     await sendCode(email);
   }

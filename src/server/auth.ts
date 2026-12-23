@@ -1,15 +1,13 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { emailOTP } from "better-auth/plugins";
-import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { account, rateLimit, session, user, verification } from "@/db/schema";
 import { serverEnv } from "@/env";
-import { sendEmail, signInCodeEmail } from "./email";
 
 /**
  * Better Auth, connected as hisaab_auth (ADR 0007): it can read and write the
@@ -17,14 +15,29 @@ import { sendEmail, signInCodeEmail } from "./email";
  * first use, because `next build` runs without secrets.
  */
 
-/** Limits for sign-in. Per-IP limits are loose because carrier NAT puts many
- * phones behind one IP; the per-email limit is the one that protects inboxes. */
+/**
+ * Limits for sign-in. Per-IP limits are loose because carrier NAT puts many
+ * phones behind one IP; the per-email limit is the one that protects inboxes.
+ * Code requests are limited in requestSignInCode (src/server/sign-in.ts);
+ * code checks by Better Auth's limiter on its HTTP endpoint.
+ */
 export const SIGN_IN_LIMITS = {
   codeRequestsPerEmail: { window: 600, max: 5 },
   codeRequestsPerIp: { window: 600, max: 30 },
   codeChecksPerIp: { window: 600, max: 30 },
   attemptsPerCode: 3,
 } as const;
+
+/**
+ * Codes Better Auth generated during the current requestSignInCode call.
+ *
+ * Why not send from Better Auth's callback: it runs the callback through
+ * runInBackgroundOrAwait, which catches and logs every error, so a failed
+ * send (bad Gmail password, daily cap) still answers "sent". Instead the
+ * callback only hands the code over, and our server action sends it and
+ * reports failures. AsyncLocalStorage scopes the hand-over to one request.
+ */
+export const codeHandOver = new AsyncLocalStorage<{ email: string; otp: string }[]>();
 
 function createAuth() {
   const env = serverEnv();
@@ -36,18 +49,14 @@ function createAuth() {
   });
   const db = drizzle(pool);
 
-  async function allowed(key: string, window: number, max: number): Promise<boolean> {
-    const { rows } = await db.execute<{ ok: boolean }>(
-      sql`select app.hit_rate_limit(${key}, ${window}, ${max}) as ok`,
-    );
-    return rows[0]?.ok === true;
-  }
-
   return betterAuth({
     appName: "Hisaab",
     baseURL: env.baseUrl,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: env.trustedOrigins,
+    // Codes are requested only through requestSignInCode (rate-limited, and
+    // it reports delivery failures); the public endpoint would bypass both.
+    disabledPaths: ["/email-otp/send-verification-otp"],
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { user, session, account, verification, rateLimit },
@@ -66,7 +75,6 @@ function createAuth() {
       window: 60,
       max: 100,
       customRules: {
-        "/email-otp/send-verification-otp": SIGN_IN_LIMITS.codeRequestsPerIp,
         "/sign-in/email-otp": SIGN_IN_LIMITS.codeChecksPerIp,
       },
     },
@@ -88,15 +96,10 @@ function createAuth() {
         storeOTP: "hashed",
         async sendVerificationOTP({ email, otp, type }) {
           if (type !== "sign-in") return;
-          const { window, max } = SIGN_IN_LIMITS.codeRequestsPerEmail;
-          if (!(await allowed(`otp:${email.toLowerCase()}`, window, max))) {
-            throw new APIError("TOO_MANY_REQUESTS", {
-              message: "Too many codes for this email. Wait a few minutes and try again.",
-            });
-          }
-          // Awaited on purpose: if Gmail refuses (daily cap), the person is
-          // told now instead of waiting for a code that never comes.
-          await sendEmail(signInCodeEmail(email, otp));
+          const box = codeHandOver.getStore();
+          // Outside requestSignInCode there is no one to deliver the code.
+          if (!box) throw new Error("Sign-in codes are sent only by requestSignInCode.");
+          box.push({ email, otp });
         },
       }),
       // Lets server actions set auth cookies. Must be last.

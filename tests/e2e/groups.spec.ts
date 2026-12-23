@@ -145,3 +145,10 @@ test("sign-in and groups screens have no axe violations", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Axe check" })).toBeVisible();
   await scan();
 });
+
+test("codes can't be requested around the rate-limited server action", async ({ request }) => {
+  const response = await request.post("/api/auth/email-otp/send-verification-otp", {
+    data: { email: newEmail("bypass"), type: "sign-in" },
+  });
+  expect(response.status()).toBe(404);
+});
