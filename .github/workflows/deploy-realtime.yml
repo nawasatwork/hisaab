@@ -1,11 +1,12 @@
 name: Deploy realtime worker
 
 # The Next app deploys through Vercel's Git integration. The Cloudflare Worker
-# deploys from here, only when its code changes on main.
+# deploys from here, only when its code (or the pass and message code it
+# shares with the app, src/lib/realtime) changes on main.
 on:
   push:
     branches: [main]
-    paths: ["realtime/**", ".github/workflows/deploy-realtime.yml"]
+    paths: ["realtime/**", "src/lib/realtime/**", ".github/workflows/deploy-realtime.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -21,6 +22,9 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Shared with the app (Vercel env), ADR 0011. Without it the service
+      # answers 503 and the app falls back to refreshing on tab focus.
+      REALTIME_SECRET: ${{ secrets.REALTIME_SECRET }}
     steps:
       - name: Skip if Cloudflare secrets are not configured
         if: env.CLOUDFLARE_API_TOKEN == ''
@@ -39,3 +43,10 @@ jobs:
       - if: env.CLOUDFLARE_API_TOKEN != ''
         # `run` is required: `pnpm deploy` is a built-in pnpm command.
         run: pnpm --filter hisaab-realtime run deploy
+      - name: Set the shared secret on the worker
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.REALTIME_SECRET != ''
+        # Read from stdin, so the value never appears in the command line or logs.
+        run: printf '%s' "$REALTIME_SECRET" | pnpm --filter hisaab-realtime exec wrangler secret put REALTIME_SECRET
+      - name: Warn if the shared secret is missing
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.REALTIME_SECRET == ''
+        run: echo "::warning::REALTIME_SECRET not set; live updates stay off until it is."
