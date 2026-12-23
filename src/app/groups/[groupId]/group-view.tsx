@@ -22,7 +22,9 @@ import {
   type ActionResult,
 } from "@/server/actions";
 import { InviteSheet } from "./invite-sheet";
+import { describeViewing } from "@/lib/realtime/client-logic";
 import { LedgerView } from "./ledger-view";
+import { useLiveGroup } from "./use-live-group";
 
 const dateFormat = new Intl.DateTimeFormat("en-PK", { day: "numeric", month: "short" });
 
@@ -48,6 +50,9 @@ export function GroupView({
   const [pending, startTransition] = useTransition();
   const isAdmin = group.me.role === "admin";
   const close = () => setSheet({ kind: "none" });
+  const live = useLiveGroup({ groupId: group.id, meId: group.me.id, seq: ledger.seq });
+  const viewing = describeViewing(live.viewing.map((p) => p.name));
+  const [initialMemberIds] = useState(() => new Set(group.members.map((m) => m.id)));
 
   function perform(action: () => Promise<ActionResult>, success: string) {
     startTransition(async () => {
@@ -111,6 +116,16 @@ export function GroupView({
             {group.members.length} {group.members.length === 1 ? "member" : "members"}
             {isAdmin ? " · You're an admin" : ""}
           </p>
+          {viewing && (
+            <p className="mt-2 flex items-center gap-2 text-[13px] text-muted">
+              <AvatarStack names={live.viewing.map((p) => p.name)} size="sm" />
+              <span>{viewing}</span>
+            </p>
+          )}
+          {/* Says it in words when someone else's change appears. */}
+          <p role="status" className="sr-only">
+            {live.liveUpdates > 0 ? `Updated with the latest changes (${live.liveUpdates})` : ""}
+          </p>
         </div>
         {isAdmin && (
           <Button
@@ -147,6 +162,7 @@ export function GroupView({
           {group.members.map((m) => (
             <ListRow
               key={m.id}
+              enter={!initialMemberIds.has(m.id)}
               leading={<AvatarStack names={[m.displayName]} size="md" />}
               title={m.isMe ? `${m.displayName} (you)` : m.displayName}
               subtitle={m.isGhost ? "Not signed up yet" : m.role === "admin" ? "Admin" : "Member"}

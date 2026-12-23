@@ -49,6 +49,11 @@ export function LedgerView({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<Open>({ kind: "none" });
+  // What the list showed when it first appeared: anything else is new, and
+  // slides in (live updates from others, or your own additions).
+  const [initialIds] = useState(
+    () => new Set([...ledger.expenses, ...ledger.payments].map((item) => item.id)),
+  );
   // A fresh key per opening gives every new record a fresh id and form.
   const [formKey, setFormKey] = useState(0);
   const names = new Map(ledger.members.map((mem) => [mem.id, mem]));
@@ -131,6 +136,7 @@ export function LedgerView({
               a.kind === "expense" ? (
                 <ListRow
                   key={a.item.id}
+                  enter={!initialIds.has(a.item.id)}
                   title={a.item.description}
                   subtitle={`${label(names.get(a.item.payerId))} paid · ${formatDay(a.day)}${
                     a.item.edited ? " · edited" : ""
@@ -143,6 +149,7 @@ export function LedgerView({
               ) : (
                 <ListRow
                   key={a.item.id}
+                  enter={!initialIds.has(a.item.id)}
                   leading={
                     <span
                       aria-hidden

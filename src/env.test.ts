@@ -97,6 +97,21 @@ describe("auth settings", () => {
     expect(() => parseServerEnv({ ...valid, GOOGLE_CLIENT_ID: "id" })).toThrow(/GOOGLE/);
   });
 
+  it("turns live updates on only with both the service URL and a 32+ character secret", () => {
+    expect(parseServerEnv(valid).realtime).toBeNull();
+    const on = {
+      ...valid,
+      REALTIME_URL: "https://hisaab-realtime.example.workers.dev/",
+      REALTIME_SECRET: "s".repeat(32),
+    };
+    expect(parseServerEnv(on).realtime).toEqual({
+      url: "https://hisaab-realtime.example.workers.dev",
+      secret: "s".repeat(32),
+    });
+    expect(() => parseServerEnv({ ...on, REALTIME_SECRET: undefined })).toThrow(/REALTIME/);
+    expect(() => parseServerEnv({ ...on, REALTIME_SECRET: "short" })).toThrow(/REALTIME_SECRET/);
+  });
+
   it("needs Gmail credentials for SMTP", () => {
     expect(() => parseServerEnv({ ...valid, GMAIL_APP_PASSWORD: undefined })).toThrow(/GMAIL/);
   });

@@ -50,6 +50,12 @@ const serverEnvSchema = z
     GMAIL_USER: optional,
     GMAIL_APP_PASSWORD: optional,
 
+    // The real-time service (ADR 0011): its https URL and the secret it shares
+    // with the app. Live updates are on only when both are set; without them
+    // the group screen still refreshes when the tab comes back.
+    REALTIME_URL: z.url({ protocol: /^https?$/ }).optional(),
+    REALTIME_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
+
     // Set automatically by Vercel.
     VERCEL_ENV: z.enum(["production", "preview", "development"]).optional(),
     VERCEL_URL: optional,
@@ -64,6 +70,13 @@ const serverEnvSchema = z
         code: "custom",
         path: ["GOOGLE_CLIENT_SECRET"],
         message: "set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither",
+      });
+    }
+    if (Boolean(env.REALTIME_URL) !== Boolean(env.REALTIME_SECRET)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["REALTIME_SECRET"],
+        message: "set both REALTIME_URL and REALTIME_SECRET, or neither",
       });
     }
     if (env.EMAIL_TRANSPORT === "smtp" && !(env.GMAIL_USER && env.GMAIL_APP_PASSWORD)) {
@@ -92,6 +105,8 @@ export type ServerEnv = z.infer<typeof serverEnvSchema> & {
   /** Origins allowed to make auth requests (this deployment's URLs). */
   trustedOrigins: string[];
   googleEnabled: boolean;
+  /** The real-time service, when configured. */
+  realtime: { url: string; secret: string } | null;
 };
 
 /**
@@ -161,6 +176,10 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     baseUrl,
     trustedOrigins: [...new Set(trustedOrigins)],
     googleEnabled: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    realtime:
+      env.REALTIME_URL && env.REALTIME_SECRET
+        ? { url: new URL(env.REALTIME_URL).origin, secret: env.REALTIME_SECRET }
+        : null,
   };
 }
 
