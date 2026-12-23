@@ -8,11 +8,16 @@ function channel(value: number): number {
   return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 }
 
-/** Relative luminance of a #rrggbb colour. */
+/**
+ * Relative luminance of a #rrggbb or #rgb colour. The short form matters: CSS
+ * minifiers shorten #ffffff to #fff, and the /design page reads computed values.
+ */
 export function luminance(hex: string): number {
-  const match = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!match) throw new Error(`Expected #rrggbb, got "${hex}"`);
-  const n = parseInt(match[1]!, 16);
+  const match = /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(hex);
+  if (!match) throw new Error(`Expected #rrggbb or #rgb, got "${hex}"`);
+  const digits = match[1]!;
+  const full = digits.length === 3 ? [...digits].map((d) => d + d).join("") : digits;
+  const n = parseInt(full, 16);
   const r = channel((n >> 16) & 0xff);
   const g = channel((n >> 8) & 0xff);
   const b = channel(n & 0xff);

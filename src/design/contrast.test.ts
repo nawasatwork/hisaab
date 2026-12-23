@@ -34,6 +34,9 @@ const TEXT_PAIRS: [fg: string, bg: string][] = [
   ),
   ["on-primary", "primary"],
   ["on-primary", "primary-hover"],
+  ["surface", "negative"], // danger button and swipe action
+  ["bg", "ink"], // toast (inverted)
+  ["muted", "surface-sunken"],
   ["primary", "primary-soft"],
   ["ink", "primary-soft"],
   ["positive", "positive-soft"],
@@ -73,5 +76,14 @@ describe("contrastRatio", () => {
     expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 5);
     expect(contrastRatio("#777777", "#ffffff")).toBeCloseTo(4.48, 2);
     expect(contrastRatio("#123456", "#123456")).toBe(1);
+  });
+
+  it("accepts the short #rgb form that minifiers produce", () => {
+    expect(contrastRatio("#fff", "#000")).toBeCloseTo(21, 5);
+    expect(contrastRatio("#abc", "#aabbcc")).toBe(1);
+  });
+
+  it("rejects anything else", () => {
+    expect(() => contrastRatio("white", "#000")).toThrow(/Expected/);
   });
 });

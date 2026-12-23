@@ -141,6 +141,18 @@
   --duration-tap: 120ms;
   --duration-base: 220ms;
   --duration-slow: 360ms;
+
+  /* Skeleton shimmer: moves a highlight across with transform only. */
+  --animate-shimmer: shimmer 1.6s var(--ease-glide) infinite;
+  @keyframes shimmer {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      /* Combined with the element's -100% `translate`, this sweeps -100% → +100%. */
+      transform: translateX(200%);
+    }
+  }
 }
 
 /*
