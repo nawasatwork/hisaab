@@ -112,6 +112,14 @@ After adding variables, redeploy (Deployments → ⋯ → Redeploy) so the build
    ```
 
 4. **Actions → Deploy realtime worker → Run workflow.** Then check `https://hisaab-realtime.<your-subdomain>.workers.dev/health`.
+5. **Live updates (M5).** Generate one secret and put the same value in two places:
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+   gh secret set REALTIME_SECRET          # paste it; the deploy workflow sets it on the worker
+   ```
+
+   In Vercel, add `REALTIME_SECRET` (the same value) and `REALTIME_URL` (`https://hisaab-realtime.<your-subdomain>.workers.dev`) for Production and Preview, then redeploy. Without both, live updates stay off and the app still works.
 
 ### Secrets summary
 
@@ -123,3 +131,5 @@ After adding variables, redeploy (Deployments → ⋯ → Redeploy) so the build
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | GitHub secrets            | M0          |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`      | Vercel env (Production)   | M2          |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD`              | Vercel env                | M2          |
+| `REALTIME_SECRET`                               | GitHub secrets and Vercel | M5          |
+| `REALTIME_URL` (not secret)                     | Vercel env                | M5          |

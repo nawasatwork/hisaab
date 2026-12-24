@@ -68,7 +68,7 @@ export async function saveExpense(input: ExpenseInput): Promise<ExpenseResult> {
   if (!parsed.success) return { ok: false, error: "Some details are missing or invalid." };
   const e = parsed.data;
 
-  const result = await guarded(async (userId) => {
+  const result = await guarded(e.groupId, async (userId) => {
     const allocation = computeSplit(e.amount, e.split);
     const members = Object.keys(allocation); // ascending member id
     const amounts = members.map((m) => allocation[m]!);
@@ -106,7 +106,7 @@ export async function deleteExpense(
   const parsed = ids.safeParse({ groupId, expenseId, expectedVersion });
   if (!parsed.success) return { ok: false, error: "Expense not found." };
 
-  const result = await guarded((userId) =>
+  const result = await guarded(groupId, (userId) =>
     withUser(userId, async (tx) => {
       const { rows } = await tx.execute<{ group_id: string }>(
         sql`select group_id from expenses where id = ${expenseId}`,

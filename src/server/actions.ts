@@ -11,6 +11,7 @@ import { serverEnv } from "@/env";
 import { safeNext } from "@/lib/safe-next";
 import { getAuth } from "./auth";
 import { clientIp, enforceRateLimit, hashToken, isUuid, newInviteToken } from "./groups";
+import { announceChange } from "./realtime";
 import { getSessionUser, type SessionUser } from "./session";
 
 /**
@@ -93,6 +94,7 @@ async function groupCall(
   if (!isUuid(groupId)) return { ok: false, error: "Group not found." };
   const result = await run(() => withUser(user.id, query(user.id)));
   if (!result.ok) return result;
+  announceChange(groupId, "members", user.id);
   revalidatePath(`/groups/${groupId}`);
   return { ok: true };
 }
@@ -170,6 +172,7 @@ export async function createInvite(
     );
   });
   if (!result.ok) return result;
+  announceChange(groupId, "members", user.id);
   revalidatePath(`/groups/${groupId}`);
   // The token exists only in this response and in the link: the database
   // keeps its hash, so a lost link is replaced, never recovered.
@@ -206,6 +209,7 @@ export async function redeemInvite(token: string): Promise<ActionResult> {
         : result.error,
     };
   }
+  announceChange(result.value, "members", user.id);
   revalidatePath("/groups");
   redirect(`/groups/${result.value}`);
 }

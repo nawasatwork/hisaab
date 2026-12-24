@@ -60,7 +60,7 @@ export async function savePayment(input: PaymentInput): Promise<PaymentResult> {
   const p = parsed.data;
   if (p.fromId === p.toId) return { ok: false, error: "Choose two different people." };
 
-  const result = await guarded((userId) =>
+  const result = await guarded(p.groupId, (userId) =>
     withUser(userId, async (tx) => {
       const content = sql`${p.fromId}, ${p.toId}, ${p.amount}, ${p.settledOn}::date,
         ${p.method}, ${p.note}`;
@@ -96,7 +96,7 @@ export async function deletePayment(
   if (!ids.safeParse({ groupId, paymentId, expectedVersion }).success) {
     return { ok: false, error: "Payment not found." };
   }
-  const result = await guarded((userId) =>
+  const result = await guarded(groupId, (userId) =>
     withUser(userId, async (tx) => {
       await requireInGroup(tx, paymentId, groupId);
       await tx.execute(sql`select app.delete_payment(${paymentId}, ${expectedVersion})`);

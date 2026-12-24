@@ -21,6 +21,11 @@ export type ListRowProps = {
   onSelect?: () => void;
   /** Revealed by swiping the row left, or by focusing them with the keyboard. */
   actions?: RowAction[];
+  /**
+   * The row is new since the list first appeared (say, someone else just
+   * added it): it slides and fades in once. Calm motion shows it at once.
+   */
+  enter?: boolean;
 };
 
 const ACTION_WIDTH = 76; // px per action
@@ -32,7 +37,15 @@ const ACTION_WIDTH = 76; // px per action
  * buttons are real buttons in the tab order, right after the row. When one
  * gets keyboard focus the row slides open to show it, and Esc closes it.
  */
-export function ListRow({ title, subtitle, leading, trailing, onSelect, actions }: ListRowProps) {
+export function ListRow({
+  title,
+  subtitle,
+  leading,
+  trailing,
+  onSelect,
+  actions,
+  enter = false,
+}: ListRowProps) {
   const [revealed, setRevealed] = useState(false);
   const calm = usePrefersCalmMotion();
   const width = (actions?.length ?? 0) * ACTION_WIDTH;
@@ -55,8 +68,11 @@ export function ListRow({ title, subtitle, leading, trailing, onSelect, actions 
   );
 
   return (
-    <li
+    <m.li
       className="relative isolate overflow-hidden bg-surface"
+      initial={enter && !calm ? { opacity: 0, y: -12 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={springs.smooth}
       onKeyDown={(event) => {
         if (event.key === "Escape" && revealed) setRevealed(false);
       }}
@@ -115,6 +131,6 @@ export function ListRow({ title, subtitle, leading, trailing, onSelect, actions 
           ))}
         </div>
       )}
-    </li>
+    </m.li>
   );
 }

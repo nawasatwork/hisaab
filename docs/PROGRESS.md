@@ -11,7 +11,7 @@ _Last updated: 2026-12-23_
 | M2  | Auth, groups, invites (online)     | **Done**: [PR #4](https://github.com/nawasatwork/hisaab/pull/4) merged 2026-12-23; email fix in PR #5                                                         |
 | M3  | Ledger: expenses, splits, balances | **Done**: [PR #6](https://github.com/nawasatwork/hisaab/pull/6) reviewed, landed on main via [PR #7](https://github.com/nawasatwork/hisaab/pull/7) 2026-12-23 |
 | M4  | Settle up and debt simplification  | **Done**: [PR #8](https://github.com/nawasatwork/hisaab/pull/8) merged 2026-12-23; stale-suggestion fix in a follow-up PR                                     |
-| M5  | Real-time                          | Not started                                                                                                                                                   |
+| M5  | Real-time                          | **In review**                                                                                                                                                 |
 | M6  | Offline-first sync engine          | Not started                                                                                                                                                   |
 | M7  | PWA and performance                | Not started                                                                                                                                                   |
 | M8  | Production readiness               | Not started                                                                                                                                                   |
@@ -81,9 +81,22 @@ Measured locally: 149 unit tests, 69 integration tests (23 for the ledger), 18 e
 
 Measured locally after the follow-up: 162 unit tests, 86 integration tests (17 for payments), 20 e2e tests on the production build, all passing. Worst-case suggestion time at 15 people: median 0.79 ms over 50 runs (development laptop, Node 26; phones not yet measured, M7).
 
+## M5 "done when" checklist
+
+- [x] Changes from other members appear live, with new rows sliding in (calm motion: no movement) and a screen-reader notice
+- [x] "Who's viewing": members with the group open, one entry per person
+- [x] No duplicate or out-of-order application: refresh only on a newer seq, refreshes never overlap (property test)
+- [x] Reconnect with exponential backoff and jitter; catch up once after reconnecting or when the tab returns
+- [x] Two-browser e2e shows live updates; reconnect e2e catches up with each change exactly once (real service in `wrangler dev`)
+- [x] Signed, short-lived passes; only active members can connect; the service never sees ledger data
+- [x] Explain-back: [realtime.md](explain/realtime.md)
+- [ ] Secrets set (`REALTIME_SECRET` in GitHub and Vercel, `REALTIME_URL` in Vercel), worker deployed, preview verified, PR approved (tech lead)
+
+Measured locally: 176 unit tests, 86 integration tests, 22 e2e tests on the production build, all passing; the two live e2e tests passed 8 of 8 repeated runs. Delivery latency (write → other screen) is not measured yet (M7).
+
 ## Decisions
 
-Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). M4: optimal suggestions with a greedy fallback, any member records payments instantly, WhatsApp reminder links ([ADR 0010](adr/0010-settle-up.md)). Project constraint: **strictly free**.
+Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). M4: optimal suggestions with a greedy fallback, any member records payments instantly, WhatsApp reminder links ([ADR 0010](adr/0010-settle-up.md)). M5: refresh the page data on a nudge, show who's viewing ([ADR 0011](adr/0011-live-updates.md)). Project constraint: **strictly free**.
 
 Region: Singapore for Vercel functions (pinned in `vercel.json`) and Neon. Based on a small measurement (see SETUP.md).
 
@@ -102,7 +115,9 @@ Pending (raised at the milestone that needs them):
 - **Times are shown in Pakistan time** (Asia/Karachi) on the expense history, so server and browser render the same text. Revisit if Hisaab gets users elsewhere.
 - **The group screen lists the latest 200 expenses.** Paging arrives with M6's incremental sync.
 - **Fixed: two people recording the same suggestion at once made two payments.** Recording from a suggestion now refuses if the ledger moved on, and shows fresh suggestions (ADR 0010, decision 4).
-- **Flaky e2e fixed:** the invite "1 of 5 used" lookup in `groups.spec.ts` sometimes matched a hidden copy of the previous screen; it's now scoped to `main`.
+- **No Content-Security-Policy yet.** When M8 adds security headers, `connect-src` must allow the real-time service's `wss://` origin.
+- **A removed member's open socket keeps hearing "seq moved" and names for up to ~5 minutes** (until their pass expires and the room next broadcasts). No ledger data is ever sent; their page reads fail at once (RLS).
+- **Flaky e2e fixed:** the invite "1 of 5 used" lookup in `groups.spec.ts` sometimes matched a hidden copy of the previous screen; it's now scoped to `main`. The same fix was applied to "Ayesha invited you" in M5.
 - **Stacked PRs:** #6 merged into #5's branch instead of `main` because head branches aren't deleted on merge; it landed via #7. PRs are no longer stacked.
 - Migrations run in the Vercel build. That's fine while the schema is small. Expand-then-contract practice comes in M8.
 - Lighthouse in CI uses Lighthouse's default mobile throttling (simulated), not a 3G profile. A 3G/low-end CPU profile comes in M7.
