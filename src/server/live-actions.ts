@@ -7,8 +7,8 @@ import { CONNECT_TTL_SECONDS, nowSeconds, signPass } from "@/lib/realtime/token"
 import { enforceRateLimit, isUuid } from "./groups";
 import { getSessionUser } from "./session";
 
-/** Where to open the socket, and the pass to open it with. */
-export type LiveTicket = { url: string; pass: string };
+/** Where to open the socket, the pass to open it with, and when the pass expires (ms). */
+export type LiveTicket = { url: string; pass: string; expiresAt: number };
 
 /** Passes per user per hour: a tab renews every 4 minutes, plus reconnects. */
 const TICKETS_PER_HOUR = 120;
@@ -34,12 +34,13 @@ export async function liveTicket(groupId: string): Promise<LiveTicket | null> {
   });
   if (!member) return null;
 
+  const exp = nowSeconds() + CONNECT_TTL_SECONDS;
   const pass = await signPass(realtime.secret, {
     p: "connect",
     g: groupId,
     m: member.id,
     n: member.display_name,
-    exp: nowSeconds() + CONNECT_TTL_SECONDS,
+    exp,
   });
-  return { url: `${realtime.url.replace(/^http/, "ws")}/connect`, pass };
+  return { url: `${realtime.url.replace(/^http/, "ws")}/connect`, pass, expiresAt: exp * 1000 };
 }

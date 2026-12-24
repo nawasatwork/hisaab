@@ -21,6 +21,25 @@ export function reconnectDelay(attempt: number, random: number): number {
 }
 
 /**
+ * Consecutive failed connection attempts before giving up until the tab or
+ * the network comes back. With the backoff above that's about 2 minutes of
+ * trying; after that a broken service costs nothing.
+ */
+export const MAX_FAILED_ATTEMPTS = 8;
+
+/** Keep using a pass that has more than this left; fetch a new one otherwise. */
+export const PASS_MARGIN_MS = 60_000;
+
+/**
+ * Can this pass still be used to connect? Reusing it across retries means a
+ * failing connection doesn't ask the app (and its database) for a new pass
+ * on every attempt.
+ */
+export function passUsable(expiresAt: number, now: number): boolean {
+  return expiresAt - now > PASS_MARGIN_MS;
+}
+
+/**
  * Should a "changed" message trigger a refresh of what's on screen?
  *
  * - ledger: only if its seq is newer than the seq the screen was rendered
