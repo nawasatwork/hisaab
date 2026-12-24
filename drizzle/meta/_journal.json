@@ -71,6 +71,13 @@
       "when": 1798047934892,
       "tag": "0009_stale_settle_check",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798124246934,
+      "tag": "0010_retry_after_newer_versions",
+      "breakpoints": true
     }
   ]
 }

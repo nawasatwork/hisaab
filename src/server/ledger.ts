@@ -5,6 +5,8 @@ import type { Currency } from "@/domain/currency";
 import type { SplitType } from "@/domain/splits";
 import { withUser, type Tx } from "@/db/with-user";
 import { isUuid } from "./groups";
+import { loadMembers } from "./sync-store";
+import type { SplitLine, SyncMember } from "@/sync/protocol";
 
 /**
  * Reads for the ledger screens (ADR 0009). Like every read, they run through
@@ -12,14 +14,8 @@ import { isUuid } from "./groups";
  * app.group_balances: derived from the latest versions on every read.
  */
 
-export type LedgerMember = {
-  id: string;
-  displayName: string;
-  isMe: boolean;
-  isGhost: boolean;
-  /** Left or was removed. Still shown while they owe or are owed. */
-  hasLeft: boolean;
-};
+/** Left or removed members have hasLeft, and stay shown while they owe or are owed. */
+export type LedgerMember = SyncMember;
 
 export type Balance = LedgerMember & { paid: number; owed: number; balance: number };
 
@@ -82,7 +78,7 @@ export type PaymentDetail = {
   history: PaymentVersion[];
 };
 
-export type SplitLine = { memberId: string; amount: number; weight: number | null };
+export type { SplitLine };
 
 export type ExpenseVersion = {
   version: number;
@@ -105,27 +101,11 @@ export type ExpenseDetail = {
   history: ExpenseVersion[];
 };
 
-/** How many recent expenses the group screen lists (paging comes with M6). */
+/**
+ * How many recent expenses the first render lists. The device copy (ADR 0012)
+ * takes over once loaded, with everything.
+ */
 const EXPENSE_LIMIT = 200;
-
-async function loadMembers(tx: Tx, userId: string, groupId: string): Promise<LedgerMember[]> {
-  const { rows } = await tx.execute<{
-    id: string;
-    display_name: string;
-    user_id: string | null;
-    left_at: Date | null;
-  }>(sql`
-    select id, display_name, user_id, left_at from group_members
-    where group_id = ${groupId}
-    order by (left_at is not null), lower(display_name)`);
-  return rows.map((m) => ({
-    id: m.id,
-    displayName: m.display_name,
-    isMe: m.user_id === userId && m.left_at === null,
-    isGhost: m.user_id === null,
-    hasLeft: m.left_at !== null,
-  }));
-}
 
 export async function getLedger(userId: string, groupId: string): Promise<Ledger | null> {
   if (!isUuid(groupId)) return null;

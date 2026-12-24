@@ -23,6 +23,12 @@ export type SplitSpec =
   | { type: "exact"; amounts: Record<string, number> };
 
 export type SplitType = SplitSpec["type"];
+export const SPLIT_TYPES = [
+  "equal",
+  "shares",
+  "percentages",
+  "exact",
+] as const satisfies readonly SplitType[];
 
 export type SplitErrorCode =
   | "invalid_total"
@@ -137,6 +143,24 @@ export function computeSplit(total: number, spec: SplitSpec): Allocation {
       }
       return Object.fromEntries(entries);
     }
+  }
+}
+
+/**
+ * The input that produced each share, as the database stores it next to the
+ * share: 1 for equal, the shares, or the basis points; null for exact.
+ * `members` in allocation order (ascending id).
+ */
+export function splitWeights(spec: SplitSpec, members: readonly string[]): number[] | null {
+  switch (spec.type) {
+    case "equal":
+      return members.map(() => 1);
+    case "shares":
+      return members.map((m) => spec.shares[m]!);
+    case "percentages":
+      return members.map((m) => spec.basisPoints[m]!);
+    case "exact":
+      return null;
   }
 }
 
