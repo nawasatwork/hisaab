@@ -163,7 +163,10 @@ export default {
     }
 
     const secret = env.REALTIME_SECRET;
-    if (!secret) return json({ error: "not configured" }, 503);
+    if (!secret) {
+      console.error("REALTIME_SECRET is not set on the worker");
+      return json({ error: "not configured" }, 503);
+    }
 
     // A browser opens a socket with a pass from the app. Browsers can't set
     // headers on a WebSocket, so the pass travels in the query string; it
@@ -173,7 +176,11 @@ export default {
         return json({ error: "expected a WebSocket" }, 426);
       }
       const claims = await verifyPass(secret, url.searchParams.get("pass") ?? "", "connect");
-      if (!claims) return json({ error: "invalid pass" }, 401);
+      if (!claims) {
+        // Visible in the dashboard's logs (observability). Never logs the pass.
+        console.warn("connect refused: pass missing, expired or not signed with this secret");
+        return json({ error: "invalid pass" }, 401);
+      }
       return roomFor(env, claims.g).fetch("https://room/connect", {
         headers: memberHeaders(claims, request),
       });
@@ -183,7 +190,10 @@ export default {
     if (url.pathname === "/publish" && request.method === "POST") {
       const auth = request.headers.get("Authorization") ?? "";
       const claims = await verifyPass(secret, auth.replace(/^Bearer /, ""), "publish");
-      if (!claims) return json({ error: "invalid pass" }, 401);
+      if (!claims) {
+        console.warn("publish refused: pass missing, expired or not signed with this secret");
+        return json({ error: "invalid pass" }, 401);
+      }
       return roomFor(env, claims.g).fetch("https://room/publish", {
         method: "POST",
         body: await request.text(),

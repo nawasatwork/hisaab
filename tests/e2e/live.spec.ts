@@ -108,3 +108,13 @@ test("after a lost connection, the screen catches up with each change once", asy
   await expect(myBalance(bilal)).toContainText("Rs 400");
   await expect(page.getByText("Bilal is viewing")).toBeVisible();
 });
+
+test("the health check confirms the service is reachable and the secrets match", async ({
+  request,
+}) => {
+  const response = await request.get("/api/health?check=realtime");
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).realtime).toBe("ok");
+  // Without the check, it only says whether live updates are configured.
+  expect((await (await request.get("/api/health")).json()).realtime).toBe("configured");
+});

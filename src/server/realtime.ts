@@ -15,30 +15,64 @@ import { nowSeconds, PUBLISH_TTL_SECONDS, signPass } from "@/lib/realtime/token"
  * Nothing about correctness depends on it, so failures are logged, not thrown.
  */
 export function announceChange(groupId: string, kind: ChangeKind, userId: string): void {
-  const realtime = serverEnv().realtime;
-  if (!realtime) return;
+  if (!serverEnv().realtime) return;
   after(async () => {
     try {
       // For the ledger, the seq lets browsers skip what they already show.
       // Read after the write committed, so it's at least the write's own seq.
       const seq = kind === "ledger" ? await latestSeq(userId, groupId) : 0;
-      const body: PublishBody = { kind, seq };
-      const pass = await signPass(realtime.secret, {
-        p: "publish",
-        g: groupId,
-        exp: nowSeconds() + PUBLISH_TTL_SECONDS,
-      });
-      const response = await fetch(`${realtime.url}/publish`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${pass}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(3_000),
-      });
-      if (!response.ok) console.warn(`realtime publish answered ${response.status}`);
+      const status = await publish(groupId, { kind, seq });
+      if (status !== 204) console.warn(`realtime publish answered ${status}`);
     } catch (error) {
       console.warn("realtime publish failed", error);
     }
   });
+}
+
+/** POST a signed announcement to the service; its HTTP status. Throws if unreachable. */
+async function publish(groupId: string, body: PublishBody): Promise<number> {
+  const realtime = serverEnv().realtime;
+  if (!realtime) throw new Error("realtime is not configured");
+  const pass = await signPass(realtime.secret, {
+    p: "publish",
+    g: groupId,
+    exp: nowSeconds() + PUBLISH_TTL_SECONDS,
+  });
+  const response = await fetch(`${realtime.url}/publish`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${pass}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(3_000),
+  });
+  return response.status;
+}
+
+/** Not a real group: a room nobody can join, used only by the health check. */
+const PROBE_GROUP = "health-probe";
+
+export type RealtimeCheck =
+  | "off" // not configured on this deployment
+  | "ok" // reachable, and the service accepted our signature
+  | "secret-mismatch" // reachable, but it refused our signature
+  | "service-not-configured" // reachable, but it has no secret
+  | "unreachable"; // REALTIME_URL doesn't answer
+
+/**
+ * Can this deployment talk to the real-time service, with a matching secret?
+ * Answers in one word and never reveals the URL or the secret. It costs one
+ * request to an empty room.
+ */
+export async function checkRealtime(): Promise<RealtimeCheck> {
+  if (!serverEnv().realtime) return "off";
+  try {
+    const status = await publish(PROBE_GROUP, { kind: "members", seq: 0 });
+    if (status === 204) return "ok";
+    if (status === 401) return "secret-mismatch";
+    if (status === 503) return "service-not-configured";
+    return "unreachable";
+  } catch {
+    return "unreachable";
+  }
 }
 
 async function latestSeq(userId: string, groupId: string): Promise<number> {

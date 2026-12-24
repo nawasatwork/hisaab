@@ -119,7 +119,7 @@ After adding variables, redeploy (Deployments → ⋯ → Redeploy) so the build
    gh secret set REALTIME_SECRET          # paste it; the deploy workflow sets it on the worker
    ```
 
-   In Vercel, add `REALTIME_SECRET` (the same value) and `REALTIME_URL` (`https://hisaab-realtime.<your-subdomain>.workers.dev`) for Production and Preview, then redeploy. Without both, live updates stay off and the app still works.
+   In Vercel, add `REALTIME_SECRET` (the same value) and `REALTIME_URL` (`https://hisaab-realtime.<your-subdomain>.workers.dev`) for Production and Preview, then redeploy. Without both, live updates stay off and the app still works. To check: `https://<your-app>/api/health?check=realtime` should say `"realtime":"ok"`. `secret-mismatch` means the two copies of the secret differ; `unreachable` means `REALTIME_URL` is wrong.
 
 ### Secrets summary
 

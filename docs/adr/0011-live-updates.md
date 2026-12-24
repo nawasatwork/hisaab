@@ -33,7 +33,8 @@ M5: changes from other members appear live with a smooth entrance, plus "who's v
   - **Member nudges** always refresh: they have no seq, and they're rare.
   - **Refreshes never overlap.** A nudge during a refresh queues exactly one more, so screens move forward in order.
   - **After a reconnect,** or when the tab or network returns while disconnected, the screen re-reads once: nudges sent meanwhile were lost by design.
-  - **Reconnects** back off exponentially with equal jitter, from about 1 s up to 30 s.
+  - **Reconnects** back off exponentially with equal jitter, from about 1 s up to 30 s. They reuse the pass while it has more than a minute left, and stop after 8 failed attempts until the tab or network comes back. Added after production showed a failing connection asking for a new pass, a database call, on every retry until the rate limit stopped it.
+- **Checking the setup.** `GET /api/health?check=realtime` answers `ok`, `secret-mismatch`, `service-not-configured`, `unreachable` or `off`. It does this with one signed request to an empty room and never reveals the URL or the secret. The service logs why it refuses a pass, never the pass itself.
 - **Entrance.** Rows that weren't in the list when it first appeared slide and fade in (`ListRow enter`). Balances already roll. A polite live region says "Updated with the latest changes". With calm motion, rows appear without the movement.
 
 ## Consequences

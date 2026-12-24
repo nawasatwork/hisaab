@@ -2,16 +2,23 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { othersViewing, reconnectDelay, shouldRefresh } from "@/lib/realtime/client-logic";
+import {
+  MAX_FAILED_ATTEMPTS,
+  othersViewing,
+  passUsable,
+  reconnectDelay,
+  shouldRefresh,
+} from "@/lib/realtime/client-logic";
 import {
   CLOSE_PASS_EXPIRED,
+  CLOSE_PASS_INVALID,
   PING,
   PONG,
   parseServerMessage,
   type ClientMessage,
   type PresenceMember,
 } from "@/lib/realtime/protocol";
-import { liveTicket } from "@/server/live-actions";
+import { liveTicket, type LiveTicket } from "@/server/live-actions";
 
 /** Renew the 5-minute pass well before it runs out. */
 const RENEW_MS = 4 * 60_000;
@@ -34,7 +41,9 @@ export type LiveGroup = {
  *   screens move forward in order.
  * - After a reconnect, or when the tab returns while disconnected, the
  *   screen re-reads once: nudges sent meanwhile were lost, by design.
- * - Reconnects back off with jitter (client-logic.ts).
+ * - Reconnects back off with jitter (client-logic.ts), reuse the pass while
+ *   it's valid, and stop after MAX_FAILED_ATTEMPTS until the tab or the
+ *   network comes back, so a broken service costs nothing.
  */
 export function useLiveGroup({
   groupId,
@@ -88,6 +97,7 @@ export function useLiveGroup({
 
   useEffect(() => {
     let socket: WebSocket | null = null;
+    let ticket: LiveTicket | undefined;
     let stopped = false;
     let attempt = 0;
     let hasOpened = false;
@@ -96,20 +106,25 @@ export function useLiveGroup({
     let pingTimer: ReturnType<typeof setInterval> | undefined;
 
     const retryLater = () => {
-      if (stopped) return;
+      if (stopped || attempt >= MAX_FAILED_ATTEMPTS) return; // until the tab or network returns
       retryTimer = setTimeout(connect, reconnectDelay(attempt++, Math.random()));
     };
 
     async function connect() {
       if (stopped) return;
-      const ticket = await liveTicket(groupId).catch(() => undefined);
-      if (stopped) return;
-      if (ticket === null) return; // live updates off, or not a member: don't retry
-      if (!ticket) return retryLater();
+      if (!ticket || !passUsable(ticket.expiresAt, Date.now())) {
+        const fresh = await liveTicket(groupId).catch(() => undefined);
+        if (stopped) return;
+        if (fresh === null) return; // live updates off, or not a member: don't retry
+        if (!fresh) return retryLater();
+        ticket = fresh;
+      }
 
       const ws = new WebSocket(`${ticket.url}?pass=${encodeURIComponent(ticket.pass)}`);
       socket = ws;
+      let opened = false;
       ws.onopen = () => {
+        opened = true;
         connectedRef.current = true;
         attempt = 0;
         // Anything announced while we were away was lost: re-read once.
@@ -119,6 +134,7 @@ export function useLiveGroup({
         renewTimer = setInterval(async () => {
           const fresh = await liveTicket(groupId).catch(() => undefined);
           if (fresh && ws.readyState === WebSocket.OPEN) {
+            ticket = fresh;
             ws.send(JSON.stringify({ type: "renew", pass: fresh.pass } satisfies ClientMessage));
           }
         }, RENEW_MS);
@@ -139,8 +155,12 @@ export function useLiveGroup({
         setViewing([]);
         if (socket === ws) socket = null;
         if (stopped) return;
-        // An expired pass is routine (a missed renewal): get a new one now.
-        if (event.code === CLOSE_PASS_EXPIRED) {
+        if (event.code === CLOSE_PASS_EXPIRED || event.code === CLOSE_PASS_INVALID) {
+          ticket = undefined;
+        }
+        // A pass that ran out on a working connection is routine (a missed
+        // renewal): reconnect with a new one now. Anything else backs off.
+        if (opened && event.code === CLOSE_PASS_EXPIRED) {
           attempt = 0;
           void connect();
         } else {

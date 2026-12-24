@@ -11,7 +11,7 @@ _Last updated: 2026-12-23_
 | M2  | Auth, groups, invites (online)     | **Done**: [PR #4](https://github.com/nawasatwork/hisaab/pull/4) merged 2026-12-23; email fix in PR #5                                                         |
 | M3  | Ledger: expenses, splits, balances | **Done**: [PR #6](https://github.com/nawasatwork/hisaab/pull/6) reviewed, landed on main via [PR #7](https://github.com/nawasatwork/hisaab/pull/7) 2026-12-23 |
 | M4  | Settle up and debt simplification  | **Done**: [PR #8](https://github.com/nawasatwork/hisaab/pull/8) merged 2026-12-23; stale-suggestion fix in a follow-up PR                                     |
-| M5  | Real-time                          | **In review**                                                                                                                                                 |
+| M5  | Real-time                          | **Done**: [PR #10](https://github.com/nawasatwork/hisaab/pull/10) merged 2026-12-24; connection fixes in a follow-up PR                                       |
 | M6  | Offline-first sync engine          | Not started                                                                                                                                                   |
 | M7  | PWA and performance                | Not started                                                                                                                                                   |
 | M8  | Production readiness               | Not started                                                                                                                                                   |
@@ -115,6 +115,7 @@ Pending (raised at the milestone that needs them):
 - **Times are shown in Pakistan time** (Asia/Karachi) on the expense history, so server and browser render the same text. Revisit if Hisaab gets users elsewhere.
 - **The group screen lists the latest 200 expenses.** Paging arrives with M6's incremental sync.
 - **Fixed: two people recording the same suggestion at once made two payments.** Recording from a suggestion now refuses if the ledger moved on, and shows fresh suggestions (ADR 0010, decision 4).
+- **Local e2e can stall under 4 parallel workers on a busy machine** (seen 2026-12-24 after a sleep and Docker restart, on `main` too): sign-in requests stop answering and tests time out. With `--workers=2` all pass, and CI passes. Likely the small connection pools (app 3, auth 2) in one local `next start` serving every worker; to be measured in M7.
 - **No Content-Security-Policy yet.** When M8 adds security headers, `connect-src` must allow the real-time service's `wss://` origin.
 - **A removed member's open socket keeps hearing "seq moved" and names for up to ~5 minutes** (until their pass expires and the room next broadcasts). No ledger data is ever sent; their page reads fail at once (RLS).
 - **Flaky e2e fixed:** the invite "1 of 5 used" lookup in `groups.spec.ts` sometimes matched a hidden copy of the previous screen; it's now scoped to `main`. The same fix was applied to "Ayesha invited you" in M5.

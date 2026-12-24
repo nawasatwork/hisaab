@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   describeViewing,
   othersViewing,
+  PASS_MARGIN_MS,
+  passUsable,
   RECONNECT_BASE_MS,
   RECONNECT_MAX_MS,
   reconnectDelay,
@@ -28,6 +30,16 @@ describe("reconnectDelay", () => {
     expect([0, 1, 2, 3, 4, 5, 6].map((a) => reconnectDelay(a, 1))).toEqual([
       1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000,
     ]);
+  });
+});
+
+describe("passUsable", () => {
+  it("reuses a pass across retries until it's within a minute of expiring", () => {
+    const now = 1_000_000;
+    expect(passUsable(now + 5 * 60_000, now)).toBe(true);
+    expect(passUsable(now + PASS_MARGIN_MS + 1, now)).toBe(true);
+    expect(passUsable(now + PASS_MARGIN_MS, now)).toBe(false);
+    expect(passUsable(now - 1, now)).toBe(false);
   });
 });
 
