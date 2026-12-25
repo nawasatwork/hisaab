@@ -17,5 +17,5 @@ One document per core module, written so the tech lead can defend every line in 
 | Idempotency                 | M3        | [in ledger.md](ledger.md)         |
 | Debt simplification         | M4        | [written](debt-simplification.md) |
 | Real-time nudges            | M5        | [written](realtime.md)            |
-| Sync engine                 | M6        | not started                       |
-| Conflict resolution         | M6        | not started                       |
+| Sync engine                 | M6        | [written](sync.md)                |
+| Conflict resolution         | M6        | [in sync.md](sync.md)             |

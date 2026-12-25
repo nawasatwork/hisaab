@@ -13,5 +13,6 @@
 | [0009](0009-ledger-and-splits.md)             | Append-only expense versions, exact largest-remainder splits, derived balances     | Accepted |
 | [0010](0010-settle-up.md)                     | Payments in the ledger, optimal settle-up suggestions, WhatsApp reminder links     | Accepted |
 | [0011](0011-live-updates.md)                  | Live updates: signed nudges, page refresh on change, presence                      | Accepted |
+| [0012](0012-offline-sync.md)                  | Offline sync: device copy, outbox, push then pull, first edit wins                 | Accepted |
 
 Every option considered had to be **free** (a project constraint).
