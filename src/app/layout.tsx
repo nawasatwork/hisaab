@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Sans_Arabic } from "next/font/google";
+import { Suspense } from "react";
 import { MotionProvider } from "@/components/motion-provider";
+import { AppUpdates } from "@/pwa/app-updates";
 import { ThemeSync } from "@/design/theme";
 import { themeScript } from "@/design/theme-script";
 import "./globals.css";
@@ -45,6 +47,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="bg-bg font-sans text-ink antialiased">
         <ThemeSync />
         <MotionProvider>{children}</MotionProvider>
+        <Suspense fallback={null}>
+          <AppUpdates />
+        </Suspense>
       </body>
     </html>
   );

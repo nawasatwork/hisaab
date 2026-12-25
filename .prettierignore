@@ -9,3 +9,6 @@ drizzle/meta
 realtime/.wrangler
 next-env.d.ts
 realtime/worker-configuration.d.ts
+
+# Built from src/pwa/sw.ts
+public/sw.js

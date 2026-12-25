@@ -1,3 +1,4 @@
+import { forgetSavedScreens } from "@/pwa/client";
 import { SyncEngine } from "./engine";
 import { IdbStore } from "./idb-store";
 import { MemoryStore, type SyncStore } from "./store";
@@ -29,6 +30,7 @@ export function getSyncEngine(userId: string): SyncEngine {
     store: makeStore(),
     transport: httpTransport,
     broadcast: (groupId) => channel?.postMessage({ groupId }),
+    onWipe: () => forgetSavedScreens().catch(() => {}),
   });
   current = { userId, engine };
 
@@ -63,6 +65,6 @@ export async function unsentOnDevice(): Promise<number> {
 /** Sign-out: nothing of this user's stays on the device. */
 export async function wipeDevice(): Promise<void> {
   if (current) await current.engine.wipe();
-  else await makeStore().clear();
+  else await Promise.all([makeStore().clear(), forgetSavedScreens().catch(() => {})]);
   current = null;
 }

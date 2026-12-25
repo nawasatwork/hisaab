@@ -41,5 +41,6 @@
     "**/*.mts"
   ],
   // realtime/ is a separate Cloudflare Worker with its own tsconfig and runtime types.
-  "exclude": ["node_modules", "realtime"]
+  // The service worker has worker globals, checked by tsconfig.sw.json.
+  "exclude": ["node_modules", "realtime", "src/pwa/sw.ts"]
 }

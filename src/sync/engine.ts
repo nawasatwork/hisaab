@@ -54,6 +54,8 @@ export type EngineDeps = {
   now?: () => number;
   /** Tell other tabs a group's stored copy changed (BroadcastChannel in the browser). */
   broadcast?: (groupId: string) => void;
+  /** Also forget other copies of the last person's data, such as saved screens (ADR 0013). */
+  onWipe?: () => Promise<void>;
 };
 
 type GroupState = {
@@ -74,6 +76,7 @@ export class SyncEngine {
   private readonly random: () => number;
   private readonly now: () => number;
   private readonly broadcast: (groupId: string) => void;
+  private readonly onWipe: () => Promise<void>;
   private readonly groups = new Map<string, GroupState>();
   private readonly listeners = new Set<() => void>();
   private currentStatus: EngineStatus = INITIAL_STATUS;
@@ -92,6 +95,7 @@ export class SyncEngine {
     this.random = deps.random ?? Math.random;
     this.now = deps.now ?? Date.now;
     this.broadcast = deps.broadcast ?? (() => {});
+    this.onWipe = deps.onWipe ?? (async () => {});
   }
 
   /* ------------------------------------------------------- subscriptions */
@@ -154,6 +158,7 @@ export class SyncEngine {
       const owner = await this.store.owner();
       if (owner !== userId) {
         await this.store.clear();
+        await this.onWipe();
         await this.store.setOwner(userId);
       }
     })();
@@ -170,6 +175,7 @@ export class SyncEngine {
     for (const g of this.groups.values()) g.cancelRetry?.();
     this.groups.clear();
     await this.store.clear();
+    await this.onWipe();
     this.notify();
   }
 

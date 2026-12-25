@@ -1,0 +1,12 @@
+{
+  // The service worker runs in a worker, not a page: its globals (self, clients,
+  // skipWaiting) clash with the DOM's, so it's checked on its own.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2022", "webworker"],
+    "incremental": false,
+    "plugins": []
+  },
+  "include": ["src/pwa/sw.ts"],
+  "exclude": []
+}
