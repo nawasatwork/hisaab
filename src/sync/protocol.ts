@@ -124,6 +124,12 @@ export const paymentInputSchema = z.object({
    * refuses if the ledger has moved on since (ADR 0010).
    */
   basedOnSeq: z.int().min(0).nullable(),
+  /**
+   * With basedOnSeq: the changes this device had queued when the suggestion
+   * was worked out (it already counted them). Ledger events that are one of
+   * these don't make the suggestion stale; anyone else's do (drizzle/0011).
+   */
+  expectedChanges: z.array(z.object({ id: uuid, version: z.int().min(1) })).max(200),
   fromId: uuid,
   toId: uuid,
   amount: z.int().min(1).max(MAX_EXPENSE_PAISA),

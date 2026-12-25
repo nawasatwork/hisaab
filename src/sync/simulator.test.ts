@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { SyncEngine } from "./engine";
 import { PULL_PAGE_SIZE, opSubject, type Op } from "./protocol";
-import { deriveLedger, memberTotals, overlay } from "./state";
+import { deriveLedger, memberTotals, overlay, queuedChanges } from "./state";
 import { MemoryStore } from "./store";
 import { FakeServer, type FakeMember } from "./testing/fake-server";
 import type { Transport } from "./transport";
@@ -189,6 +189,8 @@ async function simulate(steps: Step[], faults: Fault[]) {
             paymentId: uuid(),
             expectedVersion: null,
             basedOnSeq: step.action === "settle" ? (view.snapshot?.seq ?? 0) : null,
+            expectedChanges:
+              step.action === "settle" ? queuedChanges(view.snapshot, view.outbox) : [],
             fromId: phone.member.id,
             toId: to.id,
             amount: step.amount,

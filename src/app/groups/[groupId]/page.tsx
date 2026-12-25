@@ -31,6 +31,7 @@ async function Group({ params }: Pick<PageProps<"/groups/[groupId]">, "params">)
   if (!group || !ledger) notFound();
   return (
     <GroupView
+      userId={user.id}
       group={group}
       ledger={ledger}
       groupUrl={`${serverEnv().baseUrl}/groups/${groupId}`}

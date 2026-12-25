@@ -66,7 +66,12 @@ function saveExpense(
 
 function savePayment(
   g: Group,
-  options: { id?: string; amount?: number; basedOnSeq?: number | null } = {},
+  options: {
+    id?: string;
+    amount?: number;
+    basedOnSeq?: number | null;
+    expectedChanges?: { id: string; version: number }[];
+  } = {},
 ): Op {
   return {
     opId: randomUUID(),
@@ -76,6 +81,7 @@ function savePayment(
       paymentId: options.id ?? randomUUID(),
       expectedVersion: null,
       basedOnSeq: options.basedOnSeq ?? null,
+      expectedChanges: options.expectedChanges ?? [],
       fromId: g.memberMemberId,
       toId: g.adminMemberId,
       amount: options.amount ?? 10_000,
@@ -316,6 +322,37 @@ describe("push", () => {
     });
     // The first phone resending its own payment is fine.
     expect((await push(g.member, g.groupId, recorded)).status).toBe("ok");
+  });
+
+  it("doesn't count the device's own queued changes as staleness, but still counts anyone else's", async () => {
+    const g = await seedGroup();
+    await push(g.admin, g.groupId, saveExpense(g));
+    const seq = await serverSeq(g.groupId);
+
+    // Offline, Bilal adds an expense, then records a suggestion that counted it.
+    const own = saveExpense(g, { payer: g.memberMemberId, amount: 30_000 });
+    const ownId = (own as Extract<Op, { kind: "expense.save" }>).input.expenseId;
+    const payment = savePayment(g, {
+      basedOnSeq: seq,
+      expectedChanges: [{ id: ownId, version: 1 }],
+    });
+    expect((await push(g.member, g.groupId, own)).status).toBe("ok");
+    expect((await push(g.member, g.groupId, payment)).status).toBe("ok");
+
+    // Same again, but Ayesha changed something meanwhile: refused.
+    const seq2 = await serverSeq(g.groupId);
+    const own2 = saveExpense(g, { payer: g.memberMemberId, amount: 1_000 });
+    const own2Id = (own2 as Extract<Op, { kind: "expense.save" }>).input.expenseId;
+    await push(g.member, g.groupId, own2);
+    await push(g.admin, g.groupId, saveExpense(g, { amount: 2_000 }));
+    const late = savePayment(g, {
+      basedOnSeq: seq2,
+      expectedChanges: [{ id: own2Id, version: 1 }],
+    });
+    expect(await push(g.member, g.groupId, late)).toMatchObject({
+      status: "rejected",
+      kind: "stale",
+    });
   });
 
   it("refuses an op for another group, and edits of records it can't find", async () => {

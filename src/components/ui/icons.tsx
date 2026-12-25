@@ -79,3 +79,20 @@ export const WifiIcon = ({ size }: P) => (
     <circle cx="12" cy="19.2" r="0.6" fill="currentColor" />
   </Icon>
 );
+
+/** Waiting: a change not yet sent. */
+export const ClockIcon = ({ size }: P) => (
+  <Icon size={size}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </Icon>
+);
+
+/** No connection. */
+export const OfflineIcon = ({ size }: P) => (
+  <Icon size={size}>
+    <path d="M5.5 12.5a9.5 9.5 0 0 1 4.2-2.3M14.6 10.3a9.5 9.5 0 0 1 3.9 2.2M2.5 9a14 14 0 0 1 4-2.6M11 5.1a14 14 0 0 1 10.5 3.9M8.8 16a4.8 4.8 0 0 1 6.4 0" />
+    <circle cx="12" cy="19.2" r="0.6" fill="currentColor" />
+    <path d="m3.5 3.5 17 17" />
+  </Icon>
+);

@@ -204,6 +204,19 @@ export function overlay(snapshot: GroupSnapshot | null, outbox: readonly OutboxI
   return { expenses, payments, pendingIds };
 }
 
+/**
+ * The changes this device has made that the screen counts but the confirmed
+ * copy doesn't have yet. A payment recorded from a suggestion sends them, so
+ * the server doesn't mistake them for someone else's change (drizzle/0011).
+ */
+export function queuedChanges(
+  snapshot: GroupSnapshot | null,
+  outbox: readonly OutboxItem[],
+): { id: string; version: number }[] {
+  const { expenses, payments, pendingIds } = overlay(snapshot, outbox);
+  return [...pendingIds].map((id) => ({ id, version: (expenses[id] ?? payments[id])!.version }));
+}
+
 /* ---------------------------------------------------------------- screen */
 
 /**

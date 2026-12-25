@@ -28,7 +28,7 @@ async function PaymentLoader({
   const payment = await getPayment(user.id, groupId, paymentId);
   // Not a member, wrong group and no such payment all look the same (RLS).
   if (!payment) notFound();
-  return <PaymentDetailView groupId={groupId} payment={payment} />;
+  return <PaymentDetailView userId={user.id} groupId={groupId} payment={payment} />;
 }
 
 function PaymentSkeleton() {

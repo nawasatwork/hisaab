@@ -62,7 +62,8 @@ describe("appDatabaseUrl", () => {
   it("keeps the host, database and connection options", () => {
     expect(app.host).toBe("ep-cool-name-pooler.ap-southeast-1.aws.neon.tech");
     expect(app.pathname).toBe("/neondb");
-    expect(app.searchParams.get("sslmode")).toBe("require");
+    // Neon's "require" made explicit: node-postgres already verifies fully.
+    expect(app.searchParams.get("sslmode")).toBe("verify-full");
   });
 
   it("URL-encodes passwords with special characters", () => {
@@ -155,6 +156,21 @@ describe("resolveBaseUrl", () => {
   it("prefers an explicit BETTER_AUTH_URL and normalises it to an origin", () => {
     expect(resolveBaseUrl({ BETTER_AUTH_URL: "http://localhost:3100/some/path" })).toBe(
       "http://localhost:3100",
+    );
+  });
+});
+
+describe("explicitSslMode", () => {
+  it("spells out verify-full where node-postgres already uses it, and leaves the rest alone", async () => {
+    const { explicitSslMode } = await import("./env");
+    expect(explicitSslMode("postgres://u:p@h/db?sslmode=require")).toBe(
+      "postgres://u:p@h/db?sslmode=verify-full",
+    );
+    expect(explicitSslMode("postgres://u:p@h/db?sslmode=disable")).toBe(
+      "postgres://u:p@h/db?sslmode=disable",
+    );
+    expect(explicitSslMode("postgres://u:p@localhost:54329/db")).toBe(
+      "postgres://u:p@localhost:54329/db",
     );
   });
 });

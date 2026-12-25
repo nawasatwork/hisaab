@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
-import { newEmail, signIn } from "./helpers";
+import { expect, test, type WebSocketRoute } from "@playwright/test";
+import { addExpense, members, myBalance, twoMembers } from "./helpers";
 
 /**
  * M5 "done when": changes from other members appear live, and after a lost
@@ -10,46 +10,6 @@ import { newEmail, signIn } from "./helpers";
 // Two people sign in per test, and the reconnect test waits out a real
 // backoff (up to 30 s between attempts), so the default 30 s is too short.
 test.describe.configure({ timeout: 120_000 });
-
-const myBalance = (page: Page) =>
-  page.getByRole("region", { name: /^(You're owed|You owe|Your balance)$/ });
-const members = (page: Page) => page.getByRole("region", { name: "Members" });
-
-/** Ayesha makes a group; Bilal joins it from his own browser. Both stay on the group screen. */
-async function twoMembers(page: Page, browser: Browser, groupName: string) {
-  await page.goto("/sign-in");
-  await signIn(page, newEmail("live-ayesha"), "Ayesha");
-  await page.getByRole("button", { name: "Make your first group" }).click();
-  await page.getByRole("textbox", { name: "Group name" }).fill(groupName);
-  await page.getByRole("button", { name: "Create group" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: groupName })).toBeVisible();
-
-  await page.getByRole("button", { name: "Invite people" }).click();
-  await page.getByRole("button", { name: "Create link" }).click();
-  const link = (await page.locator("p.font-mono").textContent())!.trim();
-  await page
-    .getByRole("dialog", { name: "Invite people" })
-    .getByRole("button", { name: "Close" })
-    .click();
-
-  const bilalContext = await browser.newContext();
-  const bilal = await bilalContext.newPage();
-  await bilal.goto(new URL(link).pathname);
-  await bilal.getByRole("link", { name: "Sign in to join" }).click();
-  await signIn(bilal, newEmail("live-bilal"), "Bilal");
-  await bilal.getByRole("button", { name: "Join group" }).click();
-  await expect(bilal.getByRole("heading", { level: 1, name: groupName })).toBeVisible();
-  return { bilal, bilalContext };
-}
-
-async function addExpense(page: Page, description: string, amount: string) {
-  await page.getByRole("button", { name: "Add expense" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "Add expense" });
-  await sheet.getByRole("textbox", { name: "Description" }).fill(description);
-  await sheet.getByRole("textbox", { name: "Amount", exact: true }).fill(amount);
-  await sheet.getByRole("button", { name: "Add expense" }).click();
-  await expect(sheet).toBeHidden();
-}
 
 test("changes from another member appear live, with who's viewing", async ({ page, browser }) => {
   const { bilal, bilalContext } = await twoMembers(page, browser, "Hunza trip");

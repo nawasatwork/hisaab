@@ -223,7 +223,9 @@ export async function writePayment(tx: Exec, p: PaymentInput): Promise<void> {
     ${p.method}, ${p.note}`;
   if (p.expectedVersion === null) {
     await tx.execute(
-      sql`select app.record_payment(${p.paymentId}, ${p.groupId}, ${content}, ${p.basedOnSeq})`,
+      sql`select app.record_payment(${p.paymentId}, ${p.groupId}, ${content}, ${p.basedOnSeq},
+        ${pgArray(p.expectedChanges.map((c) => c.id))}::uuid[],
+        ${pgArray(p.expectedChanges.map((c) => c.version))}::int[])`,
     );
   } else {
     await requireIn(tx, "settlements", p.paymentId, p.groupId);

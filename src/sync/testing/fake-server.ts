@@ -37,7 +37,7 @@ export type FakeMember = { id: string; userId: string; displayName: string };
 
 export class FakeServer {
   seq = 0;
-  private events: { seq: number; type: "expense" | "payment"; id: string }[] = [];
+  private events: { seq: number; type: "expense" | "payment"; id: string; version: number }[] = [];
   readonly expenses = new Map<string, Versioned<ExpenseRecord>[]>();
   readonly payments = new Map<string, Versioned<PaymentRecord>[]>();
   /** opId → how many versions it wrote. More than 1 is a double apply. */
@@ -63,7 +63,7 @@ export class FakeServer {
     versions.push({ ...record, author, writtenBy: opId });
     table.set(record.id, versions);
     this.seq += 1;
-    this.events.push({ seq: this.seq, type, id: record.id });
+    this.events.push({ seq: this.seq, type, id: record.id, version: record.version });
     this.writes.set(opId, (this.writes.get(opId) ?? 0) + 1);
   }
 
@@ -150,8 +150,12 @@ export class FakeServer {
           if (versions) {
             return samePayment(versions[0]!, content) ? ok : refuse("conflict", "id reused");
           }
-          if (p.basedOnSeq !== null && p.basedOnSeq !== this.seq) {
-            return refuse("stale", "the balances changed");
+          if (p.basedOnSeq !== null) {
+            const expected = new Set(p.expectedChanges.map((c) => `${c.id}:${c.version}`));
+            const since = this.events.filter((e) => e.seq > p.basedOnSeq!);
+            if (since.some((e) => !expected.has(`${e.id}:${e.version}`))) {
+              return refuse("stale", "the balances changed");
+            }
           }
           this.append(
             this.payments,

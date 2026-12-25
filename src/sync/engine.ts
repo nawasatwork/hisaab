@@ -64,7 +64,8 @@ type GroupState = {
   cancelRetry: (() => void) | null;
 };
 
-const EMPTY: GroupView = { loaded: false, snapshot: null, outbox: [], gone: false };
+export const EMPTY_VIEW: GroupView = { loaded: false, snapshot: null, outbox: [], gone: false };
+export const INITIAL_STATUS: EngineStatus = { online: true, reachable: true, blocked: null };
 
 export class SyncEngine {
   private readonly store: SyncStore;
@@ -75,7 +76,9 @@ export class SyncEngine {
   private readonly broadcast: (groupId: string) => void;
   private readonly groups = new Map<string, GroupState>();
   private readonly listeners = new Set<() => void>();
-  private currentStatus: EngineStatus = { online: true, reachable: true, blocked: null };
+  private currentStatus: EngineStatus = INITIAL_STATUS;
+  /** Settles once start() has checked whose copy this is. */
+  private ready: Promise<void> = Promise.resolve();
 
   constructor(deps: EngineDeps) {
     this.store = deps.store;
@@ -93,10 +96,11 @@ export class SyncEngine {
 
   /* ------------------------------------------------------- subscriptions */
 
-  subscribe(listener: () => void): () => void {
+  /** An arrow function, so React can pass it around unbound (useSyncExternalStore). */
+  readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
-  }
+  };
 
   private notify() {
     for (const listener of this.listeners) listener();
@@ -104,7 +108,7 @@ export class SyncEngine {
 
   /** The current view of a group. The same object until something changes (for useSyncExternalStore). */
   group(groupId: string): GroupView {
-    return this.groups.get(groupId)?.view ?? EMPTY;
+    return this.groups.get(groupId)?.view ?? EMPTY_VIEW;
   }
 
   status(): EngineStatus {
@@ -127,7 +131,7 @@ export class SyncEngine {
   private state(groupId: string): GroupState {
     let found = this.groups.get(groupId);
     if (!found) {
-      found = { view: EMPTY, running: null, queued: null, attempt: 0, cancelRetry: null };
+      found = { view: EMPTY_VIEW, running: null, queued: null, attempt: 0, cancelRetry: null };
       this.groups.set(groupId, found);
     }
     return found;
@@ -145,16 +149,20 @@ export class SyncEngine {
    * Begin for a signed-in user: a copy that belongs to someone else is wiped
    * first (a shared phone), then anything left queued from before is sent.
    */
-  async start(userId: string): Promise<void> {
-    const owner = await this.store.owner();
-    if (owner !== userId) {
-      await this.store.clear();
-      await this.store.setOwner(userId);
-    }
-    for (const groupId of await this.store.groupsWithPending()) {
-      await this.reload(groupId);
-      void this.sync(groupId);
-    }
+  start(userId: string): Promise<void> {
+    this.ready = (async () => {
+      const owner = await this.store.owner();
+      if (owner !== userId) {
+        await this.store.clear();
+        await this.store.setOwner(userId);
+      }
+    })();
+    return this.ready.then(async () => {
+      for (const groupId of await this.store.groupsWithPending()) {
+        await this.reload(groupId);
+        void this.sync(groupId);
+      }
+    });
   }
 
   /** Sign-out: forget everything on this device. */
@@ -182,6 +190,8 @@ export class SyncEngine {
 
   /** Re-read a group from storage (another tab changed it). */
   async reload(groupId: string): Promise<void> {
+    // Never read before start() has made sure the copy is this user's.
+    await this.ready;
     const [snapshot, outbox] = await Promise.all([
       this.store.snapshot(groupId),
       this.store.outbox(groupId),
