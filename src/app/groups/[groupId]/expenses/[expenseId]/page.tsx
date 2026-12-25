@@ -28,7 +28,7 @@ async function Expense({
   const expense = await getExpense(user.id, groupId, expenseId);
   // Not a member, wrong group and no such expense all look the same (RLS).
   if (!expense) notFound();
-  return <ExpenseDetailView groupId={groupId} expense={expense} />;
+  return <ExpenseDetailView userId={user.id} groupId={groupId} expense={expense} />;
 }
 
 function ExpenseSkeleton() {

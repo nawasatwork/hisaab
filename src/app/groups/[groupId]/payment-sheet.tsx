@@ -11,7 +11,8 @@ import { paisaToInput, parseMoney } from "@/domain/money";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentMethod } from "@/domain/payments";
 import { localToday } from "@/lib/dates";
 import type { LedgerMember } from "@/server/ledger";
-import { savePayment } from "@/server/payment-actions";
+import type { PaymentInput } from "@/sync/protocol";
+import { SAVE_WAIT_MS, type Submit } from "./submit";
 
 /** An existing payment, to edit. */
 export type PaymentDraft = {
@@ -26,10 +27,17 @@ export type PaymentDraft = {
 };
 
 /**
- * A suggestion to start from: who pays whom, and how much, and the ledger
- * seq it was worked out from (the database refuses if that's out of date).
+ * A suggestion to start from: who pays whom, and how much, the ledger seq it
+ * was worked out from, and this device's queued changes it already counted
+ * (the database refuses if anything else changed since).
  */
-export type PaymentPrefill = { fromId: string; toId: string; amount: number; basedOnSeq: number };
+export type PaymentPrefill = {
+  fromId: string;
+  toId: string;
+  amount: number;
+  basedOnSeq: number;
+  expectedChanges: { id: string; version: number }[];
+};
 
 type Props = {
   open: boolean;
@@ -39,7 +47,10 @@ type Props = {
   members: LedgerMember[];
   initial?: PaymentDraft | undefined;
   prefill?: PaymentPrefill | undefined;
-  onSaved?: (paymentId: string) => void;
+  /** Hands the change to the sync engine (ADR 0012). */
+  submit: Submit<PaymentInput>;
+  /** Saved, or kept on this device to send later ("queued"). */
+  onSaved?: (paymentId: string, outcome: "saved" | "queued") => void;
   /** The suggestion this started from is out of date: show fresh ones. */
   onStale?: () => void;
 };
@@ -61,6 +72,7 @@ export function PaymentSheet({
   members,
   initial,
   prefill,
+  submit: send,
   onSaved,
   onStale,
 }: Props) {
@@ -92,26 +104,38 @@ export function PaymentSheet({
     if (fromId === toId) return setError("Choose two different people.");
     if (amount === null) return setError("Enter the amount.");
     setError(undefined);
+    // Started from a suggestion and still for the suggested people: check
+    // it's still current. Changed to other people: it's just a payment.
+    const fromSuggestion =
+      !initial && prefill && prefill.fromId === fromId && prefill.toId === toId ? prefill : null;
     startTransition(async () => {
-      const result = await savePayment({
-        groupId,
-        paymentId,
-        expectedVersion: initial?.version ?? null,
-        basedOnSeq: initial ? null : (prefill?.basedOnSeq ?? null),
-        fromId,
-        toId,
-        amount,
-        settledOn,
-        method: method || null,
-        note: note.trim() || null,
-      });
-      if (!result.ok) {
-        if (result.stale && onStale) return onStale();
-        setError(result.error);
+      const outcome = await send(
+        {
+          groupId,
+          paymentId,
+          expectedVersion: initial?.version ?? null,
+          basedOnSeq: fromSuggestion?.basedOnSeq ?? null,
+          expectedChanges: fromSuggestion?.expectedChanges ?? [],
+          fromId,
+          toId,
+          amount,
+          settledOn,
+          method: method || null,
+          note: note.trim() || null,
+        },
+        SAVE_WAIT_MS,
+      );
+      if (outcome.status === "rejected") {
+        if (outcome.kind === "stale" && onStale) return onStale();
+        setError(outcome.error);
         return;
       }
-      toast({ message: initial ? "Payment saved" : "Payment recorded", tone: "positive" });
-      onSaved?.(result.paymentId);
+      toast(
+        outcome.status === "saved"
+          ? { message: initial ? "Payment saved" : "Payment recorded", tone: "positive" }
+          : { message: "Saved on this phone. It'll be sent when you're back online." },
+      );
+      onSaved?.(paymentId, outcome.status);
       onClose();
     });
   }

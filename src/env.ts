@@ -118,9 +118,24 @@ export type ServerEnv = z.infer<typeof serverEnvSchema> & {
  * accidentally run the app as the owner.
  */
 export function deriveRoleUrl(databaseUrl: string, role: string, password: string): string {
-  const url = new URL(databaseUrl);
+  const url = new URL(explicitSslMode(databaseUrl));
   url.username = role;
   url.password = password;
+  return url.toString();
+}
+
+/**
+ * Neon's URLs say `sslmode=require`. node-postgres treats require, prefer and
+ * verify-ca as verify-full (check the certificate and the host name), and
+ * logs a deprecation warning on every new connection saying so. Spell out
+ * what already happens, so the logs only show real problems.
+ */
+export function explicitSslMode(databaseUrl: string): string {
+  const url = new URL(databaseUrl);
+  const mode = url.searchParams.get("sslmode");
+  if (mode === "require" || mode === "prefer" || mode === "verify-ca") {
+    url.searchParams.set("sslmode", "verify-full");
+  }
   return url.toString();
 }
 

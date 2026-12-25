@@ -3,8 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { AvatarStack } from "@/components/ui/avatar-stack";
 import { ToastProvider } from "@/components/ui/toast";
-import { signOut } from "@/server/actions";
 import { getSessionUser } from "@/server/session";
+import { SignOutButton } from "./sign-out-button";
 
 export default function GroupsLayout({ children }: LayoutProps<"/groups">) {
   return (
@@ -39,14 +39,7 @@ async function Account() {
       <div className="absolute right-0 mt-2 w-60 rounded-card bg-surface p-2 shadow-float">
         <p className="truncate px-3 pt-2 font-medium">{user.name}</p>
         <p className="truncate px-3 pb-2 text-sm text-muted">{user.email}</p>
-        <form action={signOut}>
-          <button
-            type="submit"
-            className="min-h-11 w-full rounded-control px-3 text-left text-[15px] hover:bg-surface-sunken"
-          >
-            Sign out
-          </button>
-        </form>
+        <SignOutButton />
       </div>
     </details>
   );

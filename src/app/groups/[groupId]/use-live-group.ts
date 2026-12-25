@@ -28,19 +28,21 @@ const PING_MS = 30_000;
 export type LiveGroup = {
   /** The other members who have this group open right now. */
   viewing: PresenceMember[];
-  /** Bumped each time a live re-read brought newer ledger data. */
+  /** Bumped each time a live update brought someone else's change. */
   liveUpdates: number;
 };
 
 /**
- * Keep the group screen live (ADR 0011). One socket per open group; when it
- * says the group changed, re-read the page from the server (router.refresh)
- * unless what's on screen is already as new.
+ * Keep the group screen live (ADR 0011, ADR 0012). One socket per open
+ * group. When it says the ledger changed, the sync engine pulls just the new
+ * changes (unless the device already has them). When people or invites
+ * change, the page's server data is re-read (router.refresh), and the ledger
+ * is pulled too, since its member list comes with every pull.
  *
  * - Refreshes never overlap: a nudge during a refresh queues one more, so
- *   screens move forward in order.
- * - After a reconnect, or when the tab returns while disconnected, the
- *   screen re-reads once: nudges sent meanwhile were lost, by design.
+ *   screens move forward in order. The engine does the same for pulls.
+ * - After a reconnect, or when the tab returns while disconnected, both are
+ *   brought up to date once: nudges sent meanwhile were lost, by design.
  * - Reconnects back off with jitter (client-logic.ts), reuse the pass while
  *   it's valid, and stop after MAX_FAILED_ATTEMPTS until the tab or the
  *   network comes back, so a broken service costs nothing.
@@ -48,11 +50,15 @@ export type LiveGroup = {
 export function useLiveGroup({
   groupId,
   meId,
-  seq,
+  getSeq,
+  syncLedger,
 }: {
   groupId: string;
   meId: string;
-  seq: number;
+  /** The ledger seq the device has now (read at the moment of asking). */
+  getSeq: () => number;
+  /** Pull the ledger's new changes. */
+  syncLedger: () => Promise<void>;
 }): LiveGroup {
   const router = useRouter();
   const [refreshing, startTransition] = useTransition();
@@ -60,15 +66,20 @@ export function useLiveGroup({
   const [liveUpdates, setLiveUpdates] = useState(0);
 
   // The socket's callbacks outlive renders; these refs give them the latest values.
-  const seqRef = useRef(seq);
   const refreshingRef = useRef(false);
   const queuedRef = useRef(false);
   const connectedRef = useRef(false);
-  const seqBeforeRefresh = useRef(seq);
-
+  const ledgerRef = useRef({ getSeq, syncLedger });
   useEffect(() => {
-    seqRef.current = seq;
-  }, [seq]);
+    ledgerRef.current = { getSeq, syncLedger };
+  }, [getSeq, syncLedger]);
+
+  /** Pull the ledger; count it if someone else's change arrived. */
+  const pullLedger = useRef(async () => {
+    const before = ledgerRef.current.getSeq();
+    await ledgerRef.current.syncLedger();
+    if (ledgerRef.current.getSeq() > before) setLiveUpdates((n) => n + 1);
+  });
 
   const requestRefresh = useRef(() => {});
   useEffect(() => {
@@ -78,22 +89,25 @@ export function useLiveGroup({
         return;
       }
       refreshingRef.current = true;
-      seqBeforeRefresh.current = seqRef.current;
       startTransition(() => router.refresh());
     };
   }, [router]);
 
-  // When a refresh lands: count it, and run the one queued meanwhile, if any.
+  // When a refresh lands, run the one queued meanwhile, if any.
   useEffect(() => {
     if (refreshing || !refreshingRef.current) return;
     refreshingRef.current = false;
-    // seqRef is already current: its effect is declared above this one.
-    if (seqRef.current !== seqBeforeRefresh.current) setLiveUpdates((n) => n + 1);
     if (queuedRef.current) {
       queuedRef.current = false;
       requestRefresh.current();
     }
   }, [refreshing]);
+
+  /** Everything may be out of date: people and invites, and the ledger. */
+  const catchUp = useRef(() => {
+    requestRefresh.current();
+    void pullLedger.current();
+  });
 
   useEffect(() => {
     let socket: WebSocket | null = null;
@@ -127,8 +141,8 @@ export function useLiveGroup({
         opened = true;
         connectedRef.current = true;
         attempt = 0;
-        // Anything announced while we were away was lost: re-read once.
-        if (hasOpened) requestRefresh.current();
+        // Anything announced while we were away was lost: catch up once.
+        if (hasOpened) catchUp.current();
         hasOpened = true;
         pingTimer = setInterval(() => ws.send(PING), PING_MS);
         renewTimer = setInterval(async () => {
@@ -142,8 +156,9 @@ export function useLiveGroup({
       ws.onmessage = (event) => {
         if (event.data === PONG) return;
         const message = parseServerMessage(event.data);
-        if (message?.type === "changed" && shouldRefresh(message, seqRef.current)) {
-          requestRefresh.current();
+        if (message?.type === "changed" && shouldRefresh(message, ledgerRef.current.getSeq())) {
+          if (message.kind === "members") catchUp.current();
+          else void pullLedger.current();
         } else if (message?.type === "presence") {
           setViewing(othersViewing(message.members, meId));
         }
@@ -169,11 +184,11 @@ export function useLiveGroup({
       };
     }
 
-    // Disconnected and the tab comes back (or the network does): re-read,
+    // Disconnected and the tab comes back (or the network does): catch up,
     // and reconnect now instead of waiting out the backoff.
     const onReturn = () => {
       if (document.visibilityState !== "visible" || connectedRef.current) return;
-      requestRefresh.current();
+      catchUp.current();
       if (!socket) {
         clearTimeout(retryTimer);
         attempt = 0;

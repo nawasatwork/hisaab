@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Amount } from "@/components/ui/amount";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -12,7 +12,8 @@ import { formatMoney } from "@/domain/money";
 import { PAYMENT_METHOD_LABELS } from "@/domain/payments";
 import { formatDay } from "@/lib/dates";
 import type { LedgerMember, PaymentDetail, PaymentVersion } from "@/server/ledger";
-import { deletePayment } from "@/server/payment-actions";
+import { useSyncEngine } from "@/sync/react";
+import { SAVE_WAIT_MS, submitter } from "../../submit";
 import { PaymentSheet } from "../../payment-sheet";
 
 /** Same fixed zone as the expense history: identical server and browser text. */
@@ -25,13 +26,17 @@ const timeFormat = new Intl.DateTimeFormat("en-PK", {
 });
 
 export function PaymentDetailView({
+  userId,
   groupId,
   payment,
 }: {
+  userId: string;
   groupId: string;
   payment: PaymentDetail;
 }) {
   const router = useRouter();
+  const engine = useSyncEngine(userId);
+  const submit = useMemo(() => submitter(engine, groupId), [engine, groupId]);
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [sheetKey, setSheetKey] = useState(0);
@@ -45,11 +50,16 @@ export function PaymentDetailView({
 
   function remove() {
     startTransition(async () => {
-      const result = await deletePayment(groupId, payment.id, current.version);
+      const outcome = await submit.deletePayment(payment.id, current.version, SAVE_WAIT_MS);
       setConfirmDelete(false);
-      if (!result.ok) {
-        toast({ message: result.error, tone: "negative" });
+      if (outcome.status === "rejected") {
+        toast({ message: outcome.error, tone: "negative" });
         router.refresh();
+        return;
+      }
+      if (outcome.status === "queued") {
+        // No connection: stay here (leaving needs the server until M7).
+        toast({ message: "It'll be deleted when you're back online." });
         return;
       }
       toast({ message: "Payment deleted", tone: "positive" });
@@ -180,7 +190,12 @@ export function PaymentDetailView({
             method: current.method,
             note: current.note,
           }}
-          onSaved={() => router.refresh()}
+          submit={submit.payment}
+          onSaved={(_, outcome) => {
+            // Show the new version in the history; without a connection it
+            // waits on the device and the history catches up later.
+            if (outcome === "saved") router.refresh();
+          }}
         />
       )}
     </div>

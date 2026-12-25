@@ -17,7 +17,7 @@ M5: changes from other members appear live with a smooth entrance, plus "who's v
 ## Design
 
 - **Publishing.** Every write that changes a group screen announces it after the response is sent (`after()` from `next/server`):
-  - Ledger writes (expenses, payments) go through `guarded` and send `kind: "ledger"` with the group's latest seq.
+  - Ledger writes (expenses, payments) send `kind: "ledger"` with the group's latest seq. (Since M6 they all go through the sync push, which sends one nudge per batch; see ADR 0012.)
   - Member and invite changes (join, leave, add, rename, roles, invites) send `kind: "members"`.
   - The POST to the service is signed (a "publish" pass, 60 s) and has a 3 s timeout. Failures are logged, never thrown.
 - **Passes** (`src/lib/realtime/token.ts`): `base64url(claims).base64url(HMAC-SHA-256)` with a secret shared by the app and the service (`REALTIME_SECRET`). The purpose (`connect` or `publish`) is signed inside the claims. Web Crypto only, so the same file runs in Node and in workerd.
@@ -45,6 +45,6 @@ M5: changes from other members appear live with a smooth entrance, plus "who's v
   - Announcements are one request each, and a group makes a few dozen a day.
   - Idle rooms hibernate and accrue no duration.
 - **Correctness never depends on the socket.** A lost nudge delays an update until the next nudge, reconnect or tab return. That's the ADR 0002 property, and the reconnect e2e test exercises it.
-- **A refresh re-reads the whole group screen.** That's fine for small groups. It's replaced by M6's incremental pull.
+- **A refresh re-reads the whole group screen.** That's fine for small groups. Replaced in M6 by the incremental pull for ledger nudges (ADR 0012).
 - **Previews use the same service as production.** Rooms are keyed by group id, and preview databases have their own groups, so they don't mix. Only the secret is shared.
 - **Without `REALTIME_URL` and `REALTIME_SECRET`,** live updates are off and the app behaves exactly as before.

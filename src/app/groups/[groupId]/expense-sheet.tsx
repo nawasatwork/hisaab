@@ -20,7 +20,8 @@ import {
 import { localToday } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import type { LedgerMember, SplitLine } from "@/server/ledger";
-import { saveExpense } from "@/server/expense-actions";
+import type { ExpenseInput } from "@/sync/protocol";
+import { SAVE_WAIT_MS, type Submit } from "./submit";
 
 /** An existing expense, to edit. */
 export type ExpenseDraft = {
@@ -41,7 +42,10 @@ type Props = {
   currency: Currency;
   members: LedgerMember[];
   initial?: ExpenseDraft | undefined;
-  onSaved?: (expenseId: string) => void;
+  /** Hands the change to the sync engine (ADR 0012). */
+  submit: Submit<ExpenseInput>;
+  /** Saved, or kept on this device to send later ("queued"). */
+  onSaved?: (expenseId: string, outcome: "saved" | "queued") => void;
 };
 
 const TYPES: { value: SplitType; label: string }[] = [
@@ -88,6 +92,7 @@ export function ExpenseSheet({
   currency,
   members,
   initial,
+  submit: send,
   onSaved,
 }: Props) {
   const toast = useToast();
@@ -187,22 +192,29 @@ export function ExpenseSheet({
     }
     setError(undefined);
     startTransition(async () => {
-      const result = await saveExpense({
-        groupId,
-        expenseId,
-        expectedVersion: initial?.version ?? null,
-        description,
-        amount,
-        payerId,
-        spentOn,
-        split: evaluated.spec!,
-      });
-      if (!result.ok) {
-        setError(result.error);
+      const outcome = await send(
+        {
+          groupId,
+          expenseId,
+          expectedVersion: initial?.version ?? null,
+          description,
+          amount,
+          payerId,
+          spentOn,
+          split: evaluated.spec!,
+        },
+        SAVE_WAIT_MS,
+      );
+      if (outcome.status === "rejected") {
+        setError(outcome.error);
         return;
       }
-      toast({ message: initial ? "Expense saved" : "Expense added", tone: "positive" });
-      onSaved?.(result.expenseId);
+      toast(
+        outcome.status === "saved"
+          ? { message: initial ? "Expense saved" : "Expense added", tone: "positive" }
+          : { message: "Saved on this phone. It'll be sent when you're back online." },
+      );
+      onSaved?.(expenseId, outcome.status);
       onClose();
     });
   }

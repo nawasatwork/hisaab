@@ -71,6 +71,20 @@
       "when": 1798047934892,
       "tag": "0009_stale_settle_check",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798124246934,
+      "tag": "0010_retry_after_newer_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798124740771,
+      "tag": "0011_stale_check_ignores_own_queue",
+      "breakpoints": true
     }
   ]
 }

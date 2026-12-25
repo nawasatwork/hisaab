@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { AvatarStack } from "@/components/ui/avatar-stack";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -23,8 +24,14 @@ import {
 } from "@/server/actions";
 import { InviteSheet } from "./invite-sheet";
 import { describeViewing } from "@/lib/realtime/client-logic";
-import { LedgerView } from "./ledger-view";
+import { useGroupSync, useSyncEngine, useSyncStatus } from "@/sync/react";
+import { LedgerView, type ProblemHandlers } from "./ledger-view";
+import { submitter } from "./submit";
+import { SyncBanner } from "./sync-banner";
 import { useLiveGroup } from "./use-live-group";
+
+/** Group settings need the server. Said plainly when there's no connection. */
+const NEEDS_CONNECTION = "That needs a connection. Try again when you're back online.";
 
 const dateFormat = new Intl.DateTimeFormat("en-PK", { day: "numeric", month: "short" });
 
@@ -36,27 +43,58 @@ type SheetState =
   | { kind: "rename-member"; member: Member };
 
 export function GroupView({
+  userId,
   group,
-  ledger,
+  ledger: serverLedger,
   groupUrl,
 }: {
+  userId: string;
   group: GroupDetail;
   ledger: Ledger;
   groupUrl: string;
 }) {
   const toast = useToast();
+  const router = useRouter();
+  const engine = useSyncEngine(userId);
+  const status = useSyncStatus(engine);
+  const { view, ledger, records } = useGroupSync(engine, group.id, serverLedger);
+  const submit = useMemo(() => submitter(engine, group.id), [engine, group.id]);
+  const problems = useMemo<ProblemHandlers>(
+    () => ({
+      discard: (n) => void engine?.discard(group.id, n),
+      resend: (n, op) => void engine?.resend(group.id, n, op),
+    }),
+    [engine, group.id],
+  );
+  const waiting = view.outbox.filter((i) => i.status === "pending").length;
   const [sheet, setSheet] = useState<SheetState>({ kind: "none" });
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [pending, startTransition] = useTransition();
   const isAdmin = group.me.role === "admin";
   const close = () => setSheet({ kind: "none" });
-  const live = useLiveGroup({ groupId: group.id, meId: group.me.id, seq: ledger.seq });
+  const getSeq = useCallback(
+    () => engine?.group(group.id).snapshot?.seq ?? serverLedger.seq,
+    [engine, group.id, serverLedger.seq],
+  );
+  const syncLedger = useCallback(
+    () => engine?.sync(group.id) ?? Promise.resolve(),
+    [engine, group.id],
+  );
+  const live = useLiveGroup({ groupId: group.id, meId: group.me.id, getSeq, syncLedger });
+
+  // Removed from the group: the server page says so (not found).
+  useEffect(() => {
+    if (view.gone) router.refresh();
+  }, [view.gone, router]);
   const viewing = describeViewing(live.viewing.map((p) => p.name));
   const [initialMemberIds] = useState(() => new Set(group.members.map((m) => m.id)));
 
   function perform(action: () => Promise<ActionResult>, success: string) {
     startTransition(async () => {
-      const result = await action();
+      const result = await action().catch((): ActionResult => ({
+        ok: false,
+        error: NEEDS_CONNECTION,
+      }));
       toast(
         result.ok
           ? { message: success, tone: "positive" }
@@ -139,7 +177,18 @@ export function GroupView({
         )}
       </div>
 
-      <LedgerView groupId={group.id} groupName={group.name} groupUrl={groupUrl} ledger={ledger} />
+      <SyncBanner status={status} waiting={waiting} />
+
+      <LedgerView
+        groupId={group.id}
+        groupName={group.name}
+        groupUrl={groupUrl}
+        ledger={ledger}
+        records={records}
+        submit={submit}
+        online={status.online}
+        problems={problems}
+      />
 
       <div className="mt-8 mb-3 flex flex-wrap gap-2">
         <Button
@@ -227,7 +276,10 @@ export function GroupView({
               loading={pending}
               onClick={() =>
                 startTransition(async () => {
-                  const result = await leaveGroup(group.id);
+                  const result = await leaveGroup(group.id).catch((): ActionResult => ({
+                    ok: false,
+                    error: NEEDS_CONNECTION,
+                  }));
                   if (!result.ok) {
                     setConfirmLeave(false);
                     toast({ message: result.error, tone: "negative" });
@@ -302,7 +354,9 @@ function NameSheet(props: {
   onDone: () => void;
 }) {
   const [state, formAction, pending] = useActionState(async (previous: unknown, form: FormData) => {
-    const result = await props.action(previous, form);
+    const result = await props
+      .action(previous, form)
+      .catch((): ActionResult => ({ ok: false, error: NEEDS_CONNECTION }));
     if (result.ok) {
       props.onDone();
       props.onClose();

@@ -15,6 +15,7 @@
 import { sql } from "drizzle-orm";
 import { CURRENCIES, type Currency } from "../domain/currency";
 import { PAYMENT_METHODS, type PaymentMethod } from "../domain/payments";
+import { SPLIT_TYPES } from "../domain/splits";
 import {
   bigint,
   boolean,
@@ -212,7 +213,7 @@ const money = (name?: string) =>
 /** Rs 10 crore in paisa; mirrors MAX_EXPENSE_PAISA in src/domain/splits.ts. */
 const MAX_PAISA = 10_000_000_000;
 
-export const SPLIT_TYPES = ["equal", "shares", "percentages", "exact"] as const;
+export { SPLIT_TYPES };
 
 export const expenses = pgTable(
   "expenses",

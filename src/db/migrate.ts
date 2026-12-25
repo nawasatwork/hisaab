@@ -2,6 +2,7 @@ import path from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
+import { explicitSslMode } from "../env";
 
 /**
  * The OWNER connection used for migrations and provisioning, in order of
@@ -16,7 +17,7 @@ export function ownerDatabaseUrl(env: Record<string, string | undefined>): strin
   if (!url) {
     throw new Error("Set MIGRATION_DATABASE_URL, DATABASE_URL_UNPOOLED or DATABASE_URL.");
   }
-  return url;
+  return explicitSslMode(url);
 }
 
 /**

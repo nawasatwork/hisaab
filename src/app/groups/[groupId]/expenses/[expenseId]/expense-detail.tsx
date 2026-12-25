@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Amount } from "@/components/ui/amount";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -11,7 +11,8 @@ import { useToast } from "@/components/ui/toast";
 import { formatMoney } from "@/domain/money";
 import { formatDay } from "@/lib/dates";
 import type { ExpenseDetail, ExpenseVersion, LedgerMember } from "@/server/ledger";
-import { deleteExpense } from "@/server/expense-actions";
+import { useSyncEngine } from "@/sync/react";
+import { SAVE_WAIT_MS, submitter } from "../../submit";
 import { ExpenseSheet } from "../../expense-sheet";
 
 /**
@@ -34,13 +35,17 @@ const SPLIT_NAMES = {
 } as const;
 
 export function ExpenseDetailView({
+  userId,
   groupId,
   expense,
 }: {
+  userId: string;
   groupId: string;
   expense: ExpenseDetail;
 }) {
   const router = useRouter();
+  const engine = useSyncEngine(userId);
+  const submit = useMemo(() => submitter(engine, groupId), [engine, groupId]);
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [sheetKey, setSheetKey] = useState(0);
@@ -54,11 +59,16 @@ export function ExpenseDetailView({
 
   function remove() {
     startTransition(async () => {
-      const result = await deleteExpense(groupId, expense.id, current.version);
+      const outcome = await submit.deleteExpense(expense.id, current.version, SAVE_WAIT_MS);
       setConfirmDelete(false);
-      if (!result.ok) {
-        toast({ message: result.error, tone: "negative" });
+      if (outcome.status === "rejected") {
+        toast({ message: outcome.error, tone: "negative" });
         router.refresh();
+        return;
+      }
+      if (outcome.status === "queued") {
+        // No connection: stay here (leaving needs the server until M7).
+        toast({ message: "It'll be deleted when you're back online." });
         return;
       }
       toast({ message: "Expense deleted", tone: "positive" });
@@ -205,7 +215,12 @@ export function ExpenseDetailView({
             splitType: current.splitType,
             splits: current.splits,
           }}
-          onSaved={() => router.refresh()}
+          submit={submit.expense}
+          onSaved={(_, outcome) => {
+            // Show the new version in the history; without a connection it
+            // waits on the device and the history catches up later.
+            if (outcome === "saved") router.refresh();
+          }}
         />
       )}
     </div>

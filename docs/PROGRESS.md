@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-25_
 
 ## Milestones
 
@@ -12,7 +12,7 @@ _Last updated: 2026-12-23_
 | M3  | Ledger: expenses, splits, balances | **Done**: [PR #6](https://github.com/nawasatwork/hisaab/pull/6) reviewed, landed on main via [PR #7](https://github.com/nawasatwork/hisaab/pull/7) 2026-12-23 |
 | M4  | Settle up and debt simplification  | **Done**: [PR #8](https://github.com/nawasatwork/hisaab/pull/8) merged 2026-12-23; stale-suggestion fix in a follow-up PR                                     |
 | M5  | Real-time                          | **Done**: [PR #10](https://github.com/nawasatwork/hisaab/pull/10) merged 2026-12-24; connection fixes in a follow-up PR                                       |
-| M6  | Offline-first sync engine          | Not started                                                                                                                                                   |
+| M6  | Offline-first sync engine          | In review: branch `m6-offline-sync`                                                                                                                           |
 | M7  | PWA and performance                | Not started                                                                                                                                                   |
 | M8  | Production readiness               | Not started                                                                                                                                                   |
 | M9  | Real users and presentation        | Not started                                                                                                                                                   |
@@ -90,19 +90,32 @@ Measured locally after the follow-up: 162 unit tests, 86 integration tests (17 f
 - [x] Two-browser e2e shows live updates; reconnect e2e catches up with each change exactly once (real service in `wrangler dev`)
 - [x] Signed, short-lived passes; only active members can connect; the service never sees ledger data
 - [x] Explain-back: [realtime.md](explain/realtime.md)
-- [ ] Secrets set (`REALTIME_SECRET` in GitHub and Vercel, `REALTIME_URL` in Vercel), worker deployed, preview verified, PR approved (tech lead)
+- [x] Secrets set (`REALTIME_SECRET` in GitHub and Vercel, `REALTIME_URL` in Vercel), worker deployed, PR approved (tech lead)
+- [x] Checked in production on 2026-12-24 with two browsers: "who's viewing" and live expenses work; `/api/health?check=realtime` answers `ok`
 
 Measured locally: 176 unit tests, 86 integration tests, 22 e2e tests on the production build, all passing; the two live e2e tests passed 8 of 8 repeated runs. Delivery latency (write → other screen) is not measured yet (M7).
 
+## M6 "done when" checklist
+
+- [x] Expenses and payments can be added, edited and deleted without a connection; they show at once, marked "Waiting to send", and count in balances
+- [x] Sent automatically when the connection returns (online event, live nudge, backoff 1–30 s); forms wait up to 8 s, then say "Saved on this phone"
+- [x] Pull by cursor (pages of 500 events), push in ordered batches of 50, protocol version with a "reload" answer for old clients
+- [x] Conflict rule, first edit wins (tech lead): refused changes become cards (make my change again, delete anyway, record anyway, or dismiss), never counted in balances
+- [x] Deterministic simulator: three phones, lost requests and replies, offline stretches; converges with nothing lost or doubled (300 schedules in CI, 5,000 locally). It found two bugs, both fixed
+- [x] The device copy is wiped when another user signs in, and on sign-out (with a warning about unsent changes)
+- [x] Live nudges pull only the changes; the 200-expense limit is gone once the device copy loads
+- [x] Explain-back: [sync.md](explain/sync.md) (sync engine and conflicts)
+- [ ] Preview verified, PR approved (tech lead)
+
+Measured locally: 217 unit tests, 100 integration tests, 25 e2e tests on the production build (2 workers), all passing. A 5,000-schedule simulator run took about 9 s on the development laptop.
+
 ## Decisions
 
-Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). M4: optimal suggestions with a greedy fallback, any member records payments instantly, WhatsApp reminder links ([ADR 0010](adr/0010-settle-up.md)). M5: refresh the page data on a nudge, show who's viewing ([ADR 0011](adr/0011-live-updates.md)). Project constraint: **strictly free**.
+Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). M4: optimal suggestions with a greedy fallback, any member records payments instantly, WhatsApp reminder links ([ADR 0010](adr/0010-settle-up.md)). M5: refresh the page data on a nudge, show who's viewing ([ADR 0011](adr/0011-live-updates.md)). M6: first edit wins; offline while the app is open, opening offline in M7 ([ADR 0012](adr/0012-offline-sync.md)). Project constraint: **strictly free**.
 
 Region: Singapore for Vercel functions (pinned in `vercel.json`) and Neon. Based on a small measurement (see SETUP.md).
 
-Pending (raised at the milestone that needs them):
-
-- M6: conflict rule for concurrent edits of the same expense
+Pending (raised at the milestone that needs them): none yet for M7.
 
 ## Known issues and notes
 
@@ -113,7 +126,7 @@ Pending (raised at the milestone that needs them):
 - **Cold start:** the first health check after idle measured 2,215 ms and 1,671 ms (Neon scale-to-zero plus function cold start; one sample each, before the region fix). To be measured properly in M7.
 - `eslint-config-next@16.5` pulls in plugins whose peer ranges don't list ESLint 10 yet. Lint runs and passes; it's a warning only.
 - **Times are shown in Pakistan time** (Asia/Karachi) on the expense history, so server and browser render the same text. Revisit if Hisaab gets users elsewhere.
-- **The group screen lists the latest 200 expenses.** Paging arrives with M6's incremental sync.
+- **Fixed in M6: the group screen listed only the latest 200 expenses.** The first render still does; the device copy, which takes over within a moment, has everything.
 - **Fixed: two people recording the same suggestion at once made two payments.** Recording from a suggestion now refuses if the ledger moved on, and shows fresh suggestions (ADR 0010, decision 4).
 - **Local e2e can stall under 4 parallel workers on a busy machine** (seen 2026-12-24 after a sleep and Docker restart, on `main` too): sign-in requests stop answering and tests time out. With `--workers=2` all pass, and CI passes. Likely the small connection pools (app 3, auth 2) in one local `next start` serving every worker; to be measured in M7.
 - **No Content-Security-Policy yet.** When M8 adds security headers, `connect-src` must allow the real-time service's `wss://` origin.
@@ -123,3 +136,5 @@ Pending (raised at the milestone that needs them):
 - Migrations run in the Vercel build. That's fine while the schema is small. Expand-then-contract practice comes in M8.
 - Lighthouse in CI uses Lighthouse's default mobile throttling (simulated), not a 3G profile. A 3G/low-end CPU profile comes in M7.
 - Neon integration env vars must have **no prefix** (a prefix renames `DATABASE_URL`). Noted in SETUP.md.
+- **Offline, detail pages and navigation don't work** (they're server pages; tapping a row offline opens the editor on the device copy instead). The M7 app shell addresses opening and moving around offline.
+- **Fixed in M6: every new database connection logged a pg deprecation warning about `sslmode=require`.** The app now spells out `verify-full`, which is what node-postgres already did.
