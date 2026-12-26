@@ -163,4 +163,6 @@ jobs:
         with:
           name: lighthouse-report
           path: .lighthouseci
+          # The folder name starts with a dot, which upload-artifact skips by default.
+          include-hidden-files: true
           retention-days: 14
