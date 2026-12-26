@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-27_
 
 ## Milestones
 
@@ -12,8 +12,8 @@ _Last updated: 2026-12-25_
 | M3  | Ledger: expenses, splits, balances | **Done**: [PR #6](https://github.com/nawasatwork/hisaab/pull/6) reviewed, landed on main via [PR #7](https://github.com/nawasatwork/hisaab/pull/7) 2026-12-23 |
 | M4  | Settle up and debt simplification  | **Done**: [PR #8](https://github.com/nawasatwork/hisaab/pull/8) merged 2026-12-23; stale-suggestion fix in a follow-up PR                                     |
 | M5  | Real-time                          | **Done**: [PR #10](https://github.com/nawasatwork/hisaab/pull/10) merged 2026-12-24; connection fixes in a follow-up PR                                       |
-| M6  | Offline-first sync engine          | In review: branch `m6-offline-sync`                                                                                                                           |
-| M7  | PWA and performance                | Not started                                                                                                                                                   |
+| M6  | Offline-first sync engine          | **Done**: [PR #12](https://github.com/nawasatwork/hisaab/pull/12) merged 2026-12-26                                                                           |
+| M7  | PWA and performance                | In review: branch `m7-pwa-performance`                                                                                                                        |
 | M8  | Production readiness               | Not started                                                                                                                                                   |
 | M9  | Real users and presentation        | Not started                                                                                                                                                   |
 
@@ -105,17 +105,50 @@ Measured locally: 176 unit tests, 86 integration tests, 22 e2e tests on the prod
 - [x] The device copy is wiped when another user signs in, and on sign-out (with a warning about unsent changes)
 - [x] Live nudges pull only the changes; the 200-expense limit is gone once the device copy loads
 - [x] Explain-back: [sync.md](explain/sync.md) (sync engine and conflicts)
-- [ ] Preview verified, PR approved (tech lead)
+- [x] Preview verified, PR approved and merged (tech lead)
 
 Measured locally: 217 unit tests, 100 integration tests, 25 e2e tests on the production build (2 workers), all passing. A 5,000-schedule simulator run took about 9 s on the development laptop.
 
+## M7 "done when" checklist
+
+- [x] Installable: web manifest, icons drawn at build time (any, maskable, Apple), "Install app" in the account menu (Android prompt, iPhone steps)
+- [x] Hand-written service worker (tech lead): saves the screens you've opened, opens them with no signal, "needs a connection" for the rest
+- [x] Saved screens are forgotten on sign-out, when another user signs in, and when the server says you're not allowed (redirect, 401/403/404)
+- [x] "New version available" with Refresh (tech lead): a new release waits, never reloads an open form
+- [x] M6's leftover: e2e test that goes offline, adds, reloads, comes back online, and syncs
+- [x] Measured on 3G with a 6x slower CPU, with real throttling; the busy group screen made faster (below)
+- [x] Lighthouse budgets in CI on four pages, two signed in with a seeded busy group
+- [x] Explain-back: [pwa.md](explain/pwa.md)
+- [ ] Measured numbers in the README; CI green; preview verified on a phone (install, airplane-mode launch, update bar after a second deploy); PR approved (tech lead)
+
+Measured locally: 256 unit tests, 100 integration tests, 29 e2e tests on the production build (2 workers), all passing.
+
+**Lighthouse** (production build on the development laptop, Lighthouse 0.18, mobile, real throttling: regular 3G at 300 ms round trip and 700 kbps, CPU slowed 6x; median of 3 runs):
+
+| Page                                | Score | LCP   | Blocking time | Layout shift | Script (over the wire) | Before the fixes      |
+| ----------------------------------- | ----- | ----- | ------------- | ------------ | ---------------------- | --------------------- |
+| Home                                | 0.87  | 3.0 s | 195 ms        | 0            | 195 KB                 | 0.78, 3.1 s, 415 ms   |
+| Design                              | 0.77  | 3.5 s | 316 ms        | 0.01         | 220 KB                 | not measured          |
+| Your groups                         | 0.84  | 3.2 s | 213 ms        | 0            | 222 KB                 | 0.69, 3.4 s, 568 ms   |
+| Busy group (6 people, 150 expenses) | 0.68  | 3.6 s | 515 ms        | 0            | 238 KB                 | 0.55, 4.0 s, 1,308 ms |
+
+Accessibility was 1.0 on every page. Blocking time on the busy group varied between 473 and 829 ms across runs. Lighthouse's default simulated throttling had estimated the busy group's LCP at 7.9 s; real throttling measured 4.0 s on the same build, so CI uses real throttling (ADR 0013).
+
+**What the fixes did** (same laptop, base and new builds interleaved, CPU slowed 6x, busy group, medians of 4): main-thread busy time 1,952 → 1,085 ms (−44%), blocking time 716 → 316 ms (−56%). Elements on the page 5,511 → 1,902. All browser script, uncompressed, 1,146 → 1,038 KB.
+
+**Other measurements:**
+
+- **Settle-up suggestions in a browser**, worst case 15 people, 50 runs each in Chromium: median 0.50 ms (p90 4.3 ms, max 6.3 ms) at normal speed; median 3.5 ms (p90 4.3 ms, max 15 ms) with the CPU slowed 6x. `pnpm perf:suggest`.
+- **Live update delivery** (one person saves, the time until the other's screen shows it), local production build and local real-time service, 15 samples: median 73 ms, p90 78 ms, min 63 ms, max 86 ms. Local, so it leaves out the real network. `pnpm perf:live`.
+- **Cold start in production**, from the development laptop in Pakistan: `/api/health` took 2.68 s on the first request after hours idle (1 sample), then 1.66 s, then 0.39–0.57 s warm (4 samples). The database query inside the function took 2 ms. The static home page: 0.30–0.85 s to first byte.
+
 ## Decisions
 
-Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). M4: optimal suggestions with a greedy fallback, any member records payments instantly, WhatsApp reminder links ([ADR 0010](adr/0010-settle-up.md)). M5: refresh the page data on a nudge, show who's viewing ([ADR 0011](adr/0011-live-updates.md)). M6: first edit wins; offline while the app is open, opening offline in M7 ([ADR 0012](adr/0012-offline-sync.md)). Project constraint: **strictly free**.
+Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). M4: optimal suggestions with a greedy fallback, any member records payments instantly, WhatsApp reminder links ([ADR 0010](adr/0010-settle-up.md)). M5: refresh the page data on a nudge, show who's viewing ([ADR 0011](adr/0011-live-updates.md)). M6: first edit wins; offline while the app is open, opening offline in M7 ([ADR 0012](adr/0012-offline-sync.md)). M7: hand-written service worker, screens you've opened open offline, update bar with Refresh ([ADR 0013](adr/0013-pwa-and-performance.md)). Project constraint: **strictly free**.
 
 Region: Singapore for Vercel functions (pinned in `vercel.json`) and Neon. Based on a small measurement (see SETUP.md).
 
-Pending (raised at the milestone that needs them): none yet for M7.
+Pending (raised at the milestone that needs them): none yet for M8.
 
 ## Known issues and notes
 
@@ -123,18 +156,20 @@ Pending (raised at the milestone that needs them): none yet for M7.
 - **Google sign-in works on production only.** Preview URLs change per branch and can't be registered as OAuth redirect URIs; previews offer email codes.
 
 - **Region mismatch found in production (2026-12-23).** Functions ran in `iad1` (Washington) while Neon is in Singapore, so a warm `SELECT 1` took ~231 ms. The dashboard region setting hadn't taken effect, so the region is now pinned in `vercel.json`.
-- **Cold start:** the first health check after idle measured 2,215 ms and 1,671 ms (Neon scale-to-zero plus function cold start; one sample each, before the region fix). To be measured properly in M7.
+- **Cold start:** the first request after idle takes about 2–3 s (Neon scale-to-zero plus function cold start; measured in M7, see above). The offline timeout (6 s) leaves room for it.
 - `eslint-config-next@16.5` pulls in plugins whose peer ranges don't list ESLint 10 yet. Lint runs and passes; it's a warning only.
 - **Times are shown in Pakistan time** (Asia/Karachi) on the expense history, so server and browser render the same text. Revisit if Hisaab gets users elsewhere.
-- **Fixed in M6: the group screen listed only the latest 200 expenses.** The first render still does; the device copy, which takes over within a moment, has everything.
+- **Fixed in M6: the group screen listed only the latest 200 expenses.** Since M7 the screen shows the latest 50 with "Show earlier"; the device copy has everything, and balances count everything.
 - **Fixed: two people recording the same suggestion at once made two payments.** Recording from a suggestion now refuses if the ledger moved on, and shows fresh suggestions (ADR 0010, decision 4).
-- **Local e2e can stall under 4 parallel workers on a busy machine** (seen 2026-12-24 after a sleep and Docker restart, on `main` too): sign-in requests stop answering and tests time out. With `--workers=2` all pass, and CI passes. Likely the small connection pools (app 3, auth 2) in one local `next start` serving every worker; to be measured in M7.
+- **Local e2e can stall under 4 parallel workers on a busy machine** (seen 2026-12-24 after a sleep and Docker restart, on `main` too): sign-in requests stop answering and tests time out. With `--workers=2` all pass, and CI passes. Likely the small connection pools (app 3, auth 2) in one local `next start` serving every worker; not measured yet (M8).
 - **No Content-Security-Policy yet.** When M8 adds security headers, `connect-src` must allow the real-time service's `wss://` origin.
 - **A removed member's open socket keeps hearing "seq moved" and names for up to ~5 minutes** (until their pass expires and the room next broadcasts). No ledger data is ever sent; their page reads fail at once (RLS).
 - **Flaky e2e fixed:** the invite "1 of 5 used" lookup in `groups.spec.ts` sometimes matched a hidden copy of the previous screen; it's now scoped to `main`. The same fix was applied to "Ayesha invited you" in M5.
 - **Stacked PRs:** #6 merged into #5's branch instead of `main` because head branches aren't deleted on merge; it landed via #7. PRs are no longer stacked.
 - Migrations run in the Vercel build. That's fine while the schema is small. Expand-then-contract practice comes in M8.
-- Lighthouse in CI uses Lighthouse's default mobile throttling (simulated), not a 3G profile. A 3G/low-end CPU profile comes in M7.
+- **Neon's free plan allows 10 branches,** and each PR preview makes one. PR #12's preview failed with "Branch limit reached" until old branches were deleted by hand. Delete old preview branches every few PRs.
+- **An expired session leaves saved screens on the phone** until the next online visit (a redirect forgets them) or someone signs in. They're the same person's data.
+- **"Show earlier" has no e2e test** (seeding 51 expenses through the screen would make the suite slow); the list it shows comes from the same tested state as before.
 - Neon integration env vars must have **no prefix** (a prefix renames `DATABASE_URL`). Noted in SETUP.md.
-- **Offline, detail pages and navigation don't work** (they're server pages; tapping a row offline opens the editor on the device copy instead). The M7 app shell addresses opening and moving around offline.
+- **Offline, only screens you've opened before open** (M7, tech lead's choice). Expense details, settings and invites say "This screen needs a connection"; tapping a row offline opens the editor on the device copy.
 - **Fixed in M6: every new database connection logged a pg deprecation warning about `sslmode=require`.** The app now spells out `verify-full`, which is what node-postgres already did.
