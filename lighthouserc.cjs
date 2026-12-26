@@ -43,17 +43,19 @@ module.exports = {
         ...(seeded ? { extraHeaders: JSON.stringify({ Cookie: seeded.cookie }) } : {}),
       },
     },
-    // Medians of the 3 runs. Measured locally (PROGRESS.md, M7): LCP 3.0-3.6 s,
-    // blocking 210-620 ms, no layout shift, accessibility 1.0, script
-    // 195-238 KB over the wire. The budgets leave room for slower CI machines
-    // but still fail on a real step back.
+    // Medians of the 3 runs. Measured in CI (GitHub's ubuntu runner, PROGRESS.md, M7):
+    // LCP 2.8-3.3 s, blocking 85-210 ms, no layout shift, accessibility 1.0,
+    // script 195-238 KB over the wire. The development laptop is slower
+    // (blocking up to ~830 ms on the busy group), so a local run can miss
+    // these; CI is the gate. Headroom is for runner variation, and a real
+    // step back still fails.
     assert: {
       aggregationMethod: "median",
       assertions: {
         "categories:accessibility": ["error", { minScore: 0.95 }],
         "categories:best-practices": ["warn", { minScore: 0.9 }],
-        "largest-contentful-paint": ["error", { maxNumericValue: 4500 }],
-        "total-blocking-time": ["error", { maxNumericValue: 900 }],
+        "largest-contentful-paint": ["error", { maxNumericValue: 4000 }],
+        "total-blocking-time": ["error", { maxNumericValue: 500 }],
         "cumulative-layout-shift": ["error", { maxNumericValue: 0.05 }],
         "resource-summary:script:size": ["error", { maxNumericValue: 300 * 1024 }],
       },

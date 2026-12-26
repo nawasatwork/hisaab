@@ -119,7 +119,8 @@ Measured locally: 217 unit tests, 100 integration tests, 25 e2e tests on the pro
 - [x] Measured on 3G with a 6x slower CPU, with real throttling; the busy group screen made faster (below)
 - [x] Lighthouse budgets in CI on four pages, two signed in with a seeded busy group
 - [x] Explain-back: [pwa.md](explain/pwa.md)
-- [ ] Measured numbers in the README; CI green; preview verified on a phone (install, airplane-mode launch, update bar after a second deploy); PR approved (tech lead)
+- [x] Measured numbers in the README; CI green
+- [ ] Preview verified on a phone (install, airplane-mode launch, update bar after a second deploy); PR approved (tech lead)
 
 Measured locally: 256 unit tests, 100 integration tests, 29 e2e tests on the production build (2 workers), all passing.
 
@@ -131,6 +132,8 @@ Measured locally: 256 unit tests, 100 integration tests, 29 e2e tests on the pro
 | Design                              | 0.77  | 3.5 s | 316 ms        | 0.01         | 220 KB                 | not measured          |
 | Your groups                         | 0.84  | 3.2 s | 213 ms        | 0            | 222 KB                 | 0.69, 3.4 s, 568 ms   |
 | Busy group (6 people, 150 expenses) | 0.68  | 3.6 s | 515 ms        | 0            | 238 KB                 | 0.55, 4.0 s, 1,308 ms |
+
+**The same in CI** (GitHub's ubuntu runner, same settings, PR #13, median of 3): home LCP 2.8 s, blocking 84 ms; design 2.9 s, 88 ms; your groups 2.8 s, 90 ms; busy group 3.3 s, 209 ms; scores 0.84–0.90. The runner is faster than the laptop, so the CI budgets (LCP ≤ 4 s, blocking ≤ 500 ms, layout shift ≤ 0.05, script ≤ 300 KB, accessibility ≥ 0.95) are set from these numbers.
 
 Accessibility was 1.0 on every page. Blocking time on the busy group varied between 473 and 829 ms across runs. Lighthouse's default simulated throttling had estimated the busy group's LCP at 7.9 s; real throttling measured 4.0 s on the same build, so CI uses real throttling (ADR 0013).
 
