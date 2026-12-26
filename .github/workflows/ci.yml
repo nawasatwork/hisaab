@@ -115,8 +115,25 @@ jobs:
           retention-days: 7
 
   lighthouse:
-    name: Lighthouse budget (mobile)
+    name: Lighthouse budget (3G, slow phone)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hisaab
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      # Same throwaway setup as the E2E job: signed-in pages need a database and sign-in.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hisaab
+      APP_DB_PASSWORD: ci-only-app-password-not-secret
+      AUTH_DB_PASSWORD: ci-only-auth-password-not-secret
+      BETTER_AUTH_SECRET: ci-only-better-auth-secret-not-a-real-secret
+      EMAIL_TRANSPORT: file
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -125,10 +142,22 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm db:provision
       - run: pnpm build
+      # The seed script signs in with a real browser.
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Start the app
+        run: |
+          pnpm start > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/ > /dev/null && exit 0; sleep 1; done
+          cat server.log; exit 1
+      # A busy group (6 people, 150 expenses) and a signed-in session for Lighthouse.
+      - run: pnpm perf:seed
       # Pinned and run on demand rather than installed as a project dependency:
-      # it's CI-only and large.
-      - run: pnpm dlx @lhci/cli@0.18.0 autorun
+      # it's CI-only and large. Uses the runner's installed Chrome.
+      - name: Measure and check budgets
+        run: pnpm dlx @lhci/cli@0.18.0 autorun --config=./lighthouserc.cjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -1,7 +1,6 @@
-import { z } from "zod";
 import { CURRENCIES, type Currency } from "@/domain/currency";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/domain/payments";
-import { MAX_EXPENSE_PAISA, SPLIT_TYPES, type SplitType } from "@/domain/splits";
+import { SPLIT_TYPES, type SplitType } from "@/domain/splits";
 
 /**
  * The offline sync protocol (ADR 0005, ADR 0012): what the browser and the
@@ -84,83 +83,10 @@ export type PullPage = {
 
 /* -------------------------------------------------------------------- ops */
 
-const uuid = z.uuid();
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const memberMap = <T extends z.ZodType>(value: T) =>
-  z.record(uuid, value).refine((r) => Object.keys(r).length > 0 && Object.keys(r).length <= 100);
-
-export const splitSpecSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("equal"), members: z.array(uuid).min(1).max(100).readonly() }),
-  z.object({ type: z.literal("shares"), shares: memberMap(z.int().min(1).max(1000)) }),
-  z.object({ type: z.literal("percentages"), basisPoints: memberMap(z.int().min(1).max(10_000)) }),
-  z.object({
-    type: z.literal("exact"),
-    amounts: memberMap(z.int().min(0).max(MAX_EXPENSE_PAISA)),
-  }),
-]);
-
-export const expenseInputSchema = z.object({
-  groupId: uuid,
-  /** Chosen by the client when the form opens: the idempotency key. */
-  expenseId: uuid,
-  /** Null for a new expense; the version the editor started from otherwise. */
-  expectedVersion: z.int().min(1).nullable(),
-  description: z.string().max(300),
-  amount: z.int().min(1).max(MAX_EXPENSE_PAISA),
-  payerId: uuid,
-  spentOn: day,
-  split: splitSpecSchema,
-});
-export type ExpenseInput = z.infer<typeof expenseInputSchema>;
-
-export const paymentInputSchema = z.object({
-  groupId: uuid,
-  /** Chosen by the client when the form opens: the idempotency key. */
-  paymentId: uuid,
-  expectedVersion: z.int().min(1).nullable(),
-  /**
-   * For a new payment started from a settle-up suggestion: the seq of the
-   * last ledger event the suggestion was worked out from. The database
-   * refuses if the ledger has moved on since (ADR 0010).
-   */
-  basedOnSeq: z.int().min(0).nullable(),
-  /**
-   * With basedOnSeq: the changes this device had queued when the suggestion
-   * was worked out (it already counted them). Ledger events that are one of
-   * these don't make the suggestion stale; anyone else's do (drizzle/0011).
-   */
-  expectedChanges: z.array(z.object({ id: uuid, version: z.int().min(1) })).max(200),
-  fromId: uuid,
-  toId: uuid,
-  amount: z.int().min(1).max(MAX_EXPENSE_PAISA),
-  settledOn: day,
-  method: z.enum(PAYMENT_METHODS).nullable(),
-  note: z.string().max(300).nullable(),
-});
-export type PaymentInput = z.infer<typeof paymentInputSchema>;
-
-/** A queued change. `opId` only matches a result to its op; the record ids are the idempotency keys. */
-export const opSchema = z.discriminatedUnion("kind", [
-  z.object({ opId: uuid, kind: z.literal("expense.save"), input: expenseInputSchema }),
-  z.object({
-    opId: uuid,
-    kind: z.literal("expense.delete"),
-    expenseId: uuid,
-    expectedVersion: z.int().min(1),
-  }),
-  z.object({ opId: uuid, kind: z.literal("payment.save"), input: paymentInputSchema }),
-  z.object({
-    opId: uuid,
-    kind: z.literal("payment.delete"),
-    paymentId: uuid,
-    expectedVersion: z.int().min(1),
-  }),
-]);
-export type Op = z.infer<typeof opSchema>;
-
-export const pushBodySchema = z.object({
-  ops: z.array(opSchema).min(1).max(PUSH_BATCH_SIZE),
-});
+// The op types come from the zod schemas the server validates with
+// (./schemas.ts). Type-only: no zod reaches the browser (ADR 0013).
+export type { ExpenseInput, Op, PaymentInput } from "./schemas";
+import type { Op } from "./schemas";
 
 /** Why the server refused a change. Each is final: resending won't help. */
 export type RejectKind = "conflict" | "stale" | "invalid" | "forbidden" | "not_found";
@@ -192,73 +118,141 @@ export function opSubject(op: Op): { type: "expense" | "payment"; id: string } {
 
 /* ---------------------------------------------------- response validation */
 
-const memberSchema = z.object({
-  id: uuid,
-  displayName: z.string(),
-  isMe: z.boolean(),
-  isGhost: z.boolean(),
-  hasLeft: z.boolean(),
-});
+/*
+ * Never trust the wire, but check it cheaply: these are plain functions, as
+ * strict as the zod response schemas in ./schemas.ts (a property test holds
+ * them to it), without zod's start-up cost on a slow phone. Like zod, they
+ * return fresh objects without unknown keys.
+ */
 
-const expenseRecordSchema = z.object({
-  id: uuid,
-  version: z.int().min(1),
-  description: z.string(),
-  amount: z.int(),
-  payerId: uuid,
-  splitType: z.enum(SPLIT_TYPES),
-  spentOn: day,
-  deleted: z.boolean(),
-  splits: z.array(z.object({ memberId: uuid, amount: z.int(), weight: z.int().nullable() })),
-  createdAt: z.string(),
-});
+const UUID =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-const paymentRecordSchema = z.object({
-  id: uuid,
-  version: z.int().min(1),
-  fromId: uuid,
-  toId: uuid,
-  amount: z.int(),
-  settledOn: day,
-  method: z.enum(PAYMENT_METHODS).nullable(),
-  note: z.string().nullable(),
-  deleted: z.boolean(),
-  createdAt: z.string(),
-});
+class Invalid extends Error {}
+const fail = (): never => {
+  throw new Invalid();
+};
 
-const pullPageSchema = z.object({
-  v: z.int(),
-  currency: z.enum(CURRENCIES),
-  seq: z.int().min(0),
-  more: z.boolean(),
-  members: z.array(memberSchema),
-  expenses: z.array(expenseRecordSchema),
-  payments: z.array(paymentRecordSchema),
-});
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : fail();
+/** Each item read with `read`. An index loop, not map: map skips holes in sparse arrays. */
+function list<T>(v: unknown, read: (item: unknown) => T): T[] {
+  const items = Array.isArray(v) ? v : fail();
+  const out: T[] = [];
+  for (let i = 0; i < items.length; i++) out.push(read(items[i]));
+  return out;
+}
+const str = (v: unknown): string => (typeof v === "string" ? v : fail());
+const bool = (v: unknown): boolean => (typeof v === "boolean" ? v : fail());
+const int = (v: unknown, min = Number.MIN_SAFE_INTEGER): number =>
+  typeof v === "number" && Number.isSafeInteger(v) && v >= min ? v : fail();
+const uuid = (v: unknown): string => (UUID.test(str(v)) ? (v as string) : fail());
+const day = (v: unknown): string => (DAY.test(str(v)) ? (v as string) : fail());
+const oneOf = <T extends string>(v: unknown, options: readonly T[]): T =>
+  options.includes(v as T) ? (v as T) : fail();
+const nullable = <T>(v: unknown, read: (v: unknown) => T): T | null =>
+  v === null ? null : read(v);
 
-const pushResponseSchema = z.object({
-  v: z.int(),
-  results: z.array(
-    z.discriminatedUnion("status", [
-      z.object({ opId: uuid, status: z.literal("ok") }),
-      z.object({
-        opId: uuid,
-        status: z.literal("rejected"),
-        kind: z.enum(["conflict", "stale", "invalid", "forbidden", "not_found"]),
-        error: z.string(),
-      }),
-    ]),
-  ),
-  stopped: z.literal("rate_limited").optional(),
-});
+function member(v: unknown): SyncMember {
+  const o = obj(v);
+  return {
+    id: uuid(o.id),
+    displayName: str(o.displayName),
+    isMe: bool(o.isMe),
+    isGhost: bool(o.isGhost),
+    hasLeft: bool(o.hasLeft),
+  };
+}
+
+function expense(v: unknown): ExpenseRecord {
+  const o = obj(v);
+  return {
+    id: uuid(o.id),
+    version: int(o.version, 1),
+    description: str(o.description),
+    amount: int(o.amount),
+    payerId: uuid(o.payerId),
+    splitType: oneOf(o.splitType, SPLIT_TYPES),
+    spentOn: day(o.spentOn),
+    deleted: bool(o.deleted),
+    splits: list(o.splits, (line) => {
+      const l = obj(line);
+      return { memberId: uuid(l.memberId), amount: int(l.amount), weight: nullable(l.weight, int) };
+    }),
+    createdAt: str(o.createdAt),
+  };
+}
+
+function payment(v: unknown): PaymentRecord {
+  const o = obj(v);
+  return {
+    id: uuid(o.id),
+    version: int(o.version, 1),
+    fromId: uuid(o.fromId),
+    toId: uuid(o.toId),
+    amount: int(o.amount),
+    settledOn: day(o.settledOn),
+    method: nullable(o.method, (m) => oneOf(m, PAYMENT_METHODS)),
+    note: nullable(o.note, str),
+    deleted: bool(o.deleted),
+    createdAt: str(o.createdAt),
+  };
+}
+
+const REJECT_KINDS: readonly RejectKind[] = [
+  "conflict",
+  "stale",
+  "invalid",
+  "forbidden",
+  "not_found",
+];
+
+function result(v: unknown): OpResult {
+  const o = obj(v);
+  if (o.status === "ok") return { opId: uuid(o.opId), status: "ok" };
+  if (o.status === "rejected") {
+    return {
+      opId: uuid(o.opId),
+      status: "rejected",
+      kind: oneOf(o.kind, REJECT_KINDS),
+      error: str(o.error),
+    };
+  }
+  return fail();
+}
+
+function attempt<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof Invalid) return null;
+    throw error;
+  }
+}
 
 /** A pull page from the network, or null if it isn't one (never trust the wire). */
 export function parsePullPage(value: unknown): PullPage | null {
-  const parsed = pullPageSchema.safeParse(value);
-  return parsed.success ? (parsed.data as PullPage) : null;
+  return attempt(() => {
+    const o = obj(value);
+    return {
+      v: int(o.v),
+      currency: oneOf(o.currency, CURRENCIES),
+      seq: int(o.seq, 0),
+      more: bool(o.more),
+      members: list(o.members, member),
+      expenses: list(o.expenses, expense),
+      payments: list(o.payments, payment),
+    };
+  });
 }
 
 export function parsePushResponse(value: unknown): PushResponse | null {
-  const parsed = pushResponseSchema.safeParse(value);
-  return parsed.success ? (parsed.data as PushResponse) : null;
+  return attempt(() => {
+    const o = obj(value);
+    const response: PushResponse = { v: int(o.v), results: list(o.results, result) };
+    if (o.stopped !== undefined) response.stopped = oneOf(o.stopped, ["rate_limited"] as const);
+    return response;
+  });
 }

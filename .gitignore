@@ -58,3 +58,6 @@ next-env.d.ts
 
 # built from src/pwa/sw.ts by scripts/build-sw.ts
 /public/sw.js
+
+# Lighthouse seed session (scripts/perf/seed.ts): throwaway account, local only
+/.perf/

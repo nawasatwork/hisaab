@@ -19,7 +19,10 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/db/migrate.ts",
-    "db:provision": "tsx scripts/db/provision.ts"
+    "db:provision": "tsx scripts/db/provision.ts",
+    "perf:seed": "tsx scripts/perf/seed.ts",
+    "perf:suggest": "tsx scripts/perf/suggest-in-browser.ts",
+    "perf:live": "playwright test --config=playwright.perf.config.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.31",

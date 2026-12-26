@@ -7,6 +7,7 @@ import { withUser, type Tx } from "@/db/with-user";
 import { isUuid } from "./groups";
 import { loadMembers } from "./sync-store";
 import type { SplitLine, SyncMember } from "@/sync/protocol";
+import { ACTIVITY_PAGE } from "@/sync/state";
 
 /**
  * Reads for the ledger screens (ADR 0009). Like every read, they run through
@@ -102,10 +103,11 @@ export type ExpenseDetail = {
 };
 
 /**
- * How many recent expenses the first render lists. The device copy (ADR 0012)
- * takes over once loaded, with everything.
+ * How many recent expenses (and payments) the first render lists: the first
+ * page of the activity list (ADR 0013). The device copy (ADR 0012) takes
+ * over once loaded, with everything.
  */
-const EXPENSE_LIMIT = 200;
+const EXPENSE_LIMIT = ACTIVITY_PAGE;
 
 export async function getLedger(userId: string, groupId: string): Promise<Ledger | null> {
   if (!isUuid(groupId)) return null;

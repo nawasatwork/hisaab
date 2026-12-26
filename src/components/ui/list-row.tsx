@@ -1,7 +1,7 @@
 "use client";
 
 import { m, type PanInfo } from "motion/react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { springs } from "@/design/motion";
 import { usePrefersCalmMotion } from "@/design/reduced-motion";
 import { cn } from "@/lib/cn";
@@ -49,6 +49,27 @@ export function ListRow({
   const [revealed, setRevealed] = useState(false);
   const calm = usePrefersCalmMotion();
   const width = (actions?.length ?? 0) * ACTION_WIDTH;
+  // Decided once, at mount: switching between a plain and an animated
+  // element later would remount the row mid-animation.
+  const [slidesIn] = useState(enter);
+  const swipes = width > 0;
+  // Swiping is switched on as the row nears the screen: setting up drag
+  // measures layout, which on a slow phone costs real time per row, and a
+  // row far down the page can't be swiped yet anyway (ADR 0013).
+  const itemRef = useRef<HTMLLIElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const node = itemRef.current;
+    if (!swipes || near || !node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true);
+      },
+      { rootMargin: "100% 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [swipes, near]);
 
   function handleDragEnd(_: unknown, info: PanInfo) {
     const flungLeft = info.velocity.x < -400;
@@ -67,38 +88,54 @@ export function ListRow({
     </>
   );
 
+  const body = onSelect ? (
+    <button
+      type="button"
+      onClick={() => (revealed ? setRevealed(false) : onSelect())}
+      className="flex w-full items-center gap-3 px-4 py-3.5 hover:bg-surface-sunken/60"
+    >
+      {content}
+    </button>
+  ) : (
+    <div className="flex items-center gap-3 px-4 py-3.5">{content}</div>
+  );
+
+  // Animation components only where something moves: a long list of plain
+  // rows starts up much faster on a slow phone (ADR 0013).
+  const Item = slidesIn ? m.li : "li";
+  const itemMotion = slidesIn
+    ? {
+        initial: calm ? false : { opacity: 0, y: -12 },
+        animate: { opacity: 1, y: 0 },
+        transition: springs.smooth,
+      }
+    : {};
+
   return (
-    <m.li
+    <Item
+      ref={itemRef}
       className="relative isolate overflow-hidden bg-surface"
-      initial={enter && !calm ? { opacity: 0, y: -12 } : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={springs.smooth}
+      {...itemMotion}
       onKeyDown={(event) => {
         if (event.key === "Escape" && revealed) setRevealed(false);
       }}
     >
-      <m.div
-        className="relative z-10 bg-surface"
-        animate={{ x: revealed ? -width : 0 }}
-        transition={calm ? { type: "tween", duration: 0.12 } : springs.snappy}
-        drag={width > 0 ? "x" : false}
-        dragConstraints={{ left: -width, right: 0 }}
-        dragElastic={0.08}
-        dragDirectionLock
-        onDragEnd={handleDragEnd}
-      >
-        {onSelect ? (
-          <button
-            type="button"
-            onClick={() => (revealed ? setRevealed(false) : onSelect())}
-            className="flex w-full items-center gap-3 px-4 py-3.5 hover:bg-surface-sunken/60"
-          >
-            {content}
-          </button>
-        ) : (
-          <div className="flex items-center gap-3 px-4 py-3.5">{content}</div>
-        )}
-      </m.div>
+      {swipes ? (
+        <m.div
+          className="relative z-10 bg-surface"
+          animate={{ x: revealed ? -width : 0 }}
+          transition={calm ? { type: "tween", duration: 0.12 } : springs.snappy}
+          drag={near ? "x" : false}
+          dragConstraints={{ left: -width, right: 0 }}
+          dragElastic={0.08}
+          dragDirectionLock
+          onDragEnd={handleDragEnd}
+        >
+          {body}
+        </m.div>
+      ) : (
+        <div className="relative z-10 bg-surface">{body}</div>
+      )}
 
       {/* After the row in the DOM, so Tab goes row → its actions; painted behind it (z-10 above). */}
       {actions && actions.length > 0 && (
@@ -131,6 +168,6 @@ export function ListRow({
           ))}
         </div>
       )}
-    </m.li>
+    </Item>
   );
 }

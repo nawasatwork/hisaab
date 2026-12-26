@@ -12,6 +12,9 @@ import {
 } from "./client";
 import { startInstallListener } from "./install";
 
+/** How long a screen shows before the worker is asked to save it. */
+const VISIT_DELAY_MS = 3000;
+
 /**
  * Mounted once in the root layout (ADR 0013): registers the service worker
  * in production builds, tells it each screen you open, and shows "New
@@ -53,7 +56,11 @@ export function AppUpdates() {
   }, []);
 
   useEffect(() => {
-    if (registration) void reportVisit(pathname).catch(() => {});
+    if (!registration) return;
+    // Once the screen has settled: saving it can mean fetching the page
+    // again, and on 3G that would compete with the screen's own start-up.
+    const timer = setTimeout(() => void reportVisit(pathname).catch(() => {}), VISIT_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [registration, pathname]);
 
   if (!updateReady || !registration) return null;

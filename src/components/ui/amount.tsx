@@ -1,5 +1,5 @@
 import type { Currency } from "@/domain/currency";
-import { formatMoney, moneyParts, type Numerals } from "@/domain/money";
+import { joinMoneyParts, moneyParts, type Numerals } from "@/domain/money";
 import { cn } from "@/lib/cn";
 
 export type AmountProps = {
@@ -52,7 +52,7 @@ export function Amount({
   const parts = moneyParts(paisa, { signed, numerals, ...code });
   const resolvedTone =
     tone === "auto" ? (paisa > 0 ? "positive" : paisa < 0 ? "negative" : "neutral") : tone;
-  const label = formatMoney(paisa, { signed, numerals, ...code });
+  const label = joinMoneyParts(parts);
   const digits = `${parts.rupees}${parts.paisa}`;
   // Key columns from the right so the ones digit stays the ones digit when
   // the number grows from 999 to 1,000.
@@ -79,14 +79,18 @@ export function Amount({
           </span>
         )}
         <span className={cn("inline-flex", numerals === "arabext" && "font-urdu")}>
-          {chars.map(({ char, key }) => {
-            const value = digitValue(char);
-            return value === null || !roll ? (
-              <span key={key}>{char}</span>
-            ) : (
-              <DigitColumn key={key} value={value} numerals={numerals} />
-            );
-          })}
+          {roll
+            ? chars.map(({ char, key }) => {
+                const value = digitValue(char);
+                return value === null ? (
+                  <span key={key}>{char}</span>
+                ) : (
+                  <DigitColumn key={key} value={value} numerals={numerals} />
+                );
+              })
+            : // Still amounts (list rows) are one piece of text: a long list
+              // of them stays small on a slow phone (ADR 0013).
+              digits}
         </span>
       </span>
     </span>

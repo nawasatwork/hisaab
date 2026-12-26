@@ -81,7 +81,11 @@ export function moneyParts(paisa: number, options: FormatOptions = {}): MoneyPar
 
 /** "Rs 1,250", "Rs 1,250.50", "−Rs 300", "+Rs 2,600". */
 export function formatMoney(paisa: number, options: FormatOptions = {}): string {
-  const p = moneyParts(paisa, options);
+  return joinMoneyParts(moneyParts(paisa, options));
+}
+
+/** The parts from moneyParts as one string, as formatMoney gives it (for callers that already have the parts). */
+export function joinMoneyParts(p: MoneyParts): string {
   const amount = `${p.rupees}${p.paisa}`;
   return p.currency ? `${p.sign}${p.currency} ${amount}` : `${p.sign}${amount}`;
 }

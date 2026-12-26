@@ -258,6 +258,14 @@ const newestFirst =
     return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
   };
 
+/**
+ * How many activity rows the group screen shows before "Show earlier", and
+ * so how many recent expenses and payments the server's first render sends
+ * (ADR 0013). Rows cost the most on a slow phone, and they grow with every
+ * expense; the device copy holds the rest.
+ */
+export const ACTIVITY_PAGE = 50;
+
 export type DeviceLedger = Ledger & {
   pendingIds: Set<string>;
   /** Refused changes, oldest first. */

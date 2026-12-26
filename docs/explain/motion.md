@@ -47,7 +47,7 @@ How the reduced-motion signal stays consistent: the forced toggle writes `data-m
 | A saved theme is applied before `<body>` exists (no flash)                   | `design.spec.ts`: an init script records `data-theme` the moment `<body>` appears        |
 | Dialog: focus stays out of the page behind it, Esc closes, focus returns     | `design.spec.ts`                                                                         |
 | Swipe actions are reachable by keyboard: row → actions in tab order          | `design.spec.ts` (Tab, Tab, Enter deletes, and Undo restores the row)                    |
-| Performance and accessibility budgets hold on `/` and `/design`              | Lighthouse CI (`lighthouserc.json`): fails below 90                                      |
+| Performance and accessibility budgets hold on `/` and `/design`              | Lighthouse CI (`lighthouserc.cjs`): 3G + slow CPU budgets (ADR 0013)                     |
 
 ## 4. Trade-offs and what was deliberately not done
 
