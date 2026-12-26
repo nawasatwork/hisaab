@@ -32,7 +32,7 @@ Why each piece: [Architecture Decision Records](docs/adr/README.md).
 
 ## Measured performance
 
-On 3G with a slow phone's CPU: Lighthouse 0.18 with real throttling (regular 3G, 300 ms round trip, 700 kbps, CPU slowed 6x), on the production build running on the development laptop. Median of 3 runs, measured 2026-12-27. CI checks the same pages against [budgets](lighthouserc.cjs) on every PR; GitHub's runner is faster (busy group: 3.3 s, 209 ms).
+On 3G with a slow phone's CPU: Lighthouse 0.18 with real throttling (regular 3G, 300 ms round trip, 700 kbps, CPU slowed 6x), on the production build running on the development laptop. Median of 3 runs, measured 2026-12-27. CI checks the same pages against [budgets](lighthouserc.cjs) on every PR; on GitHub's runners the busy group measured 3.3–3.5 s and 209–657 ms across two runs of the same code.
 
 | Page                                 | Largest content shown | Blocking time | Layout shift | Script over the wire |
 | ------------------------------------ | --------------------- | ------------- | ------------ | -------------------- |

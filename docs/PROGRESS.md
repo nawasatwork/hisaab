@@ -133,7 +133,16 @@ Measured locally: 256 unit tests, 100 integration tests, 29 e2e tests on the pro
 | Your groups                         | 0.84  | 3.2 s | 213 ms        | 0            | 222 KB                 | 0.69, 3.4 s, 568 ms   |
 | Busy group (6 people, 150 expenses) | 0.68  | 3.6 s | 515 ms        | 0            | 238 KB                 | 0.55, 4.0 s, 1,308 ms |
 
-**The same in CI** (GitHub's ubuntu runner, same settings, PR #13, median of 3): home LCP 2.8 s, blocking 84 ms; design 2.9 s, 88 ms; your groups 2.8 s, 90 ms; busy group 3.3 s, 209 ms; scores 0.84–0.90. The runner is faster than the laptop, so the CI budgets (LCP ≤ 4 s, blocking ≤ 500 ms, layout shift ≤ 0.05, script ≤ 300 KB, accessibility ≥ 0.95) are set from these numbers.
+**The same in CI** (GitHub's ubuntu runner, same settings, PR #13, median of 3), two runs of the same code:
+
+| Page        | CI run 1: LCP, blocking | CI run 2: LCP, blocking |
+| ----------- | ----------------------- | ----------------------- |
+| Home        | 2.8 s, 84 ms            | 2.9 s, 180 ms           |
+| Design      | 2.9 s, 88 ms            | 3.1 s, 285 ms           |
+| Your groups | 2.8 s, 90 ms            | 2.9 s, 247 ms           |
+| Busy group  | 3.3 s, 209 ms           | 3.5 s, 657 ms           |
+
+Runners vary about 3x in blocking time. Budgets tightened to 4 s and 500 ms after run 1 failed run 2, so they're back at LCP ≤ 4.5 s and blocking ≤ 900 ms (plus layout shift ≤ 0.05, script ≤ 300 KB, accessibility ≥ 0.95). They still catch the busy group's 1,308 ms from before the fixes.
 
 Accessibility was 1.0 on every page. Blocking time on the busy group varied between 473 and 829 ms across runs. Lighthouse's default simulated throttling had estimated the busy group's LCP at 7.9 s; real throttling measured 4.0 s on the same build, so CI uses real throttling (ADR 0013).
 

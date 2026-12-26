@@ -43,19 +43,19 @@ module.exports = {
         ...(seeded ? { extraHeaders: JSON.stringify({ Cookie: seeded.cookie }) } : {}),
       },
     },
-    // Medians of the 3 runs. Measured in CI (GitHub's ubuntu runner, PROGRESS.md, M7):
-    // LCP 2.8-3.3 s, blocking 85-210 ms, no layout shift, accessibility 1.0,
-    // script 195-238 KB over the wire. The development laptop is slower
-    // (blocking up to ~830 ms on the busy group), so a local run can miss
-    // these; CI is the gate. Headroom is for runner variation, and a real
-    // step back still fails.
+    // Medians of the 3 runs. The same code measured very differently on two
+    // CI runs (busy group blocking time 209 ms, then 657 ms; PROGRESS.md, M7),
+    // and the development laptop sits in between (up to ~830 ms). Budgets
+    // sit above that spread so a slow runner doesn't fail a good change,
+    // and still fail on a real step back (the busy group was 1,308 ms
+    // before M7's fixes).
     assert: {
       aggregationMethod: "median",
       assertions: {
         "categories:accessibility": ["error", { minScore: 0.95 }],
         "categories:best-practices": ["warn", { minScore: 0.9 }],
-        "largest-contentful-paint": ["error", { maxNumericValue: 4000 }],
-        "total-blocking-time": ["error", { maxNumericValue: 500 }],
+        "largest-contentful-paint": ["error", { maxNumericValue: 4500 }],
+        "total-blocking-time": ["error", { maxNumericValue: 900 }],
         "cumulative-layout-shift": ["error", { maxNumericValue: 0.05 }],
         "resource-summary:script:size": ["error", { maxNumericValue: 300 * 1024 }],
       },
