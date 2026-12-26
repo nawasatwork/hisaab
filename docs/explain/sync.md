@@ -4,7 +4,7 @@ Milestone M6. Decision records: [ADR 0005](../adr/0005-sync-model.md) (the model
 
 Code:
 
-- `src/sync/protocol.ts`: what the browser and server say to each other (shared, validated with zod).
+- `src/sync/protocol.ts`: what the browser and server say to each other, with small hand-written checks for the server's replies. `src/sync/schemas.ts`: the zod schemas, used by the server and by the property tests that hold those checks to them (M7, [ADR 0013](../adr/0013-pwa-and-performance.md)).
 - `src/sync/state.ts`: the device's copy, and how the screen is worked out from it. Pure.
 - `src/sync/engine.ts`: push, pull, retry, the outbox. No browser APIs, so the simulator can drive it.
 - `src/sync/idb-store.ts`, `src/sync/client.ts`, `src/sync/react.ts`: IndexedDB, browser signals, React.

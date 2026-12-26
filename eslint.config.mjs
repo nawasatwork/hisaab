@@ -48,6 +48,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "coverage/**",
+    // Built from src/pwa/sw.ts by scripts/build-sw.ts.
+    "public/sw.js",
     "playwright-report/**",
     "test-results/**",
     ".lighthouseci/**",

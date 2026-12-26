@@ -294,6 +294,37 @@ describe("running", () => {
     expect(await h.engine.unsentCount()).toBe(0);
     expect(h.engine.group(G).loaded).toBe(false);
   });
+
+  it("forgets the saved offline screens along with the copy (sign-out, or another user)", async () => {
+    const server = new FakeServer(G, [A, B]);
+    const store = new MemoryStore();
+    const wipes: string[] = [];
+    const engineFor = (userId: string) =>
+      new SyncEngine({
+        store,
+        transport: harnessTransport(server, userId),
+        onWipe: async () => {
+          wipes.push(userId);
+        },
+      });
+
+    // Ayesha's first sign-in: the browser doesn't know whose anything is yet, so it starts clean.
+    await engineFor(A.userId).start(A.userId);
+    expect(wipes).toEqual([A.userId]);
+
+    // Ayesha again, after a reload: her own screens stay.
+    await engineFor(A.userId).start(A.userId);
+    expect(wipes).toEqual([A.userId]);
+
+    // Bilal signs in on the same browser: Ayesha's saved screens go.
+    const bilal = engineFor(B.userId);
+    await bilal.start(B.userId);
+    expect(wipes).toEqual([A.userId, B.userId]);
+
+    // Bilal signs out.
+    await bilal.wipe();
+    expect(wipes).toEqual([A.userId, B.userId, B.userId]);
+  });
 });
 
 function harnessTransport(server: FakeServer, userId: string): Transport {

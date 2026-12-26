@@ -2,7 +2,7 @@
 
 import { m } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Amount } from "@/components/ui/amount";
 import { AvatarStack } from "@/components/ui/avatar-stack";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { computeSplit, splitWeights } from "@/domain/splits";
 import { formatDay } from "@/lib/dates";
 import type { ExpenseSummary, Ledger, LedgerMember, PaymentSummary } from "@/server/ledger";
 import type { Op } from "@/sync/protocol";
-import type { DeviceLedger, OutboxItem, Overlaid } from "@/sync/state";
+import { ACTIVITY_PAGE, type DeviceLedger, type OutboxItem, type Overlaid } from "@/sync/state";
 import { ExpenseSheet, type ExpenseDraft } from "./expense-sheet";
 import { PaymentSheet, type PaymentDraft, type PaymentPrefill } from "./payment-sheet";
 import { describeProblem, type ProblemAction } from "./problem-copy";
@@ -71,10 +71,12 @@ export function LedgerView({
   const router = useRouter();
   const [open, setOpen] = useState<Open>({ kind: "none" });
   // What the list showed when it first appeared: anything else is new, and
-  // slides in (live updates from others, or your own additions).
-  const [initialIds] = useState(
+  // slides in (live updates from others, or your own additions). Rows
+  // revealed by "Show earlier" join it: they're old, not new.
+  const [initialIds, setInitialIds] = useState(
     () => new Set([...ledger.expenses, ...ledger.payments].map((item) => item.id)),
   );
+  const [shown, setShown] = useState(ACTIVITY_PAGE);
   // A fresh key per opening gives every new record a fresh id and form.
   const [formKey, setFormKey] = useState(0);
   const names = new Map(ledger.members.map((mem) => [mem.id, mem]));
@@ -196,6 +198,26 @@ export function LedgerView({
 
   const waiting = (id: string) => ledger.pendingIds.has(id);
 
+  // Rows are memoized (ADR 0013): each change to the device copy re-renders
+  // this screen, and on a slow phone 50 rows each time is most of the cost.
+  // Their tap handlers must therefore keep their identity across renders;
+  // the latest state is read through a ref when the tap happens.
+  const latest = useRef({ online, groupId, editExpenseHere, editPaymentHere, router });
+  useLayoutEffect(() => {
+    latest.current = { online, groupId, editExpenseHere, editPaymentHere, router };
+  });
+  const selectExpense = useCallback((id: string) => {
+    const l = latest.current;
+    // History lives on the server; without a connection, edit what's here.
+    if (l.online) l.router.push(`/groups/${l.groupId}/expenses/${id}`);
+    else l.editExpenseHere(id);
+  }, []);
+  const selectPayment = useCallback((id: string) => {
+    const l = latest.current;
+    if (l.online) l.router.push(`/groups/${l.groupId}/payments/${id}`);
+    else l.editPaymentHere(id);
+  }, []);
+
   return (
     <>
       {ledger.problems.length > 0 && (
@@ -299,74 +321,61 @@ export function LedgerView({
           </div>
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-card bg-surface shadow-card">
-            {activity.map((a) =>
-              a.kind === "expense" ? (
-                <ListRow
-                  key={a.item.id}
-                  enter={!initialIds.has(a.item.id)}
-                  title={a.item.description}
-                  subtitle={
-                    <Subtitle
-                      text={`${label(names.get(a.item.payerId))} paid · ${formatDay(a.day)}${
-                        a.item.edited ? " · edited" : ""
-                      }`}
-                      waiting={waiting(a.item.id)}
-                    />
-                  }
-                  trailing={
-                    <ExpenseTrailing expense={a.item} meId={me?.id} currency={ledger.currency} />
-                  }
-                  onSelect={() =>
-                    // History lives on the server; without a connection, edit what's here.
-                    online
-                      ? router.push(`/groups/${groupId}/expenses/${a.item.id}`)
-                      : editExpenseHere(a.item.id)
-                  }
-                />
-              ) : (
-                <ListRow
-                  key={a.item.id}
-                  enter={!initialIds.has(a.item.id)}
-                  leading={
-                    <span
-                      aria-hidden
-                      className="flex size-8 items-center justify-center rounded-full bg-primary-soft text-primary"
-                    >
-                      <CheckIcon size={16} />
-                    </span>
-                  }
-                  title={`${label(names.get(a.item.fromId))} paid ${label(names.get(a.item.toId), true)}`}
-                  subtitle={
-                    <Subtitle
-                      text={[
-                        "Payment",
-                        formatDay(a.day),
-                        a.item.method ? PAYMENT_METHOD_LABELS[a.item.method] : null,
-                        a.item.edited ? "edited" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                      waiting={waiting(a.item.id)}
-                    />
-                  }
-                  trailing={
-                    <Amount
-                      paisa={a.item.amount}
-                      size="sm"
-                      tone="neutral"
-                      currency={ledger.currency}
-                      roll={false}
-                    />
-                  }
-                  onSelect={() =>
-                    online
-                      ? router.push(`/groups/${groupId}/payments/${a.item.id}`)
-                      : editPaymentHere(a.item.id)
-                  }
-                />
-              ),
-            )}
+            {activity
+              .slice(0, shown)
+              .map((a) =>
+                a.kind === "expense" ? (
+                  <ExpenseRow
+                    key={a.item.id}
+                    id={a.item.id}
+                    enter={!initialIds.has(a.item.id)}
+                    title={a.item.description}
+                    subtitle={`${label(names.get(a.item.payerId))} paid · ${formatDay(a.day)}${
+                      a.item.edited ? " · edited" : ""
+                    }`}
+                    waiting={waiting(a.item.id)}
+                    amount={a.item.amount}
+                    effect={
+                      a.item.payerId === me?.id ? a.item.amount - a.item.myShare : -a.item.myShare
+                    }
+                    currency={ledger.currency}
+                    onSelect={selectExpense}
+                  />
+                ) : (
+                  <PaymentRow
+                    key={a.item.id}
+                    id={a.item.id}
+                    enter={!initialIds.has(a.item.id)}
+                    title={`${label(names.get(a.item.fromId))} paid ${label(names.get(a.item.toId), true)}`}
+                    subtitle={[
+                      "Payment",
+                      formatDay(a.day),
+                      a.item.method ? PAYMENT_METHOD_LABELS[a.item.method] : null,
+                      a.item.edited ? "edited" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    waiting={waiting(a.item.id)}
+                    amount={a.item.amount}
+                    currency={ledger.currency}
+                    onSelect={selectPayment}
+                  />
+                ),
+              )}
           </ul>
+        )}
+        {activity.length > shown && (
+          <div className="mt-3 flex justify-center">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setInitialIds(new Set(activity.map((a) => a.item.id)));
+                setShown((n) => n + ACTIVITY_PAGE);
+              }}
+            >
+              Show earlier ({activity.length - shown} more)
+            </Button>
+          </div>
         )}
       </section>
 
@@ -516,38 +525,86 @@ function SettledMark() {
   );
 }
 
-/** The amount, and what it means for the viewer: lent, borrowed, or not involved. */
-function ExpenseTrailing({
-  expense,
-  meId,
-  currency,
-}: {
-  expense: ExpenseSummary;
-  meId: string | undefined;
+type RowProps = {
+  id: string;
+  enter: boolean;
+  title: string;
+  subtitle: string;
+  waiting: boolean;
+  amount: number;
   currency: Ledger["currency"];
-}) {
-  const iPaid = expense.payerId === meId;
-  const effect = iPaid ? expense.amount - expense.myShare : -expense.myShare;
+  onSelect: (id: string) => void;
+};
+
+/** An expense, and what it means for the viewer: lent, borrowed, or not involved. */
+const ExpenseRow = memo(function ExpenseRow({
+  id,
+  enter,
+  title,
+  subtitle,
+  waiting,
+  amount,
+  effect,
+  currency,
+  onSelect,
+}: RowProps & { effect: number }) {
   return (
-    <span className="flex flex-col items-end">
-      <Amount paisa={expense.amount} size="sm" tone="neutral" currency={currency} roll={false} />
-      <span className="text-[12px] text-muted">
-        {effect === 0 ? (
-          "not involved"
-        ) : (
-          <>
-            {effect > 0 ? "you lent " : "you borrowed "}
-            <Amount
-              paisa={Math.abs(effect)}
-              size="sm"
-              tone={effect > 0 ? "positive" : "negative"}
-              currency={currency}
-              roll={false}
-              className="text-[12px]"
-            />
-          </>
-        )}
-      </span>
-    </span>
+    <ListRow
+      enter={enter}
+      title={title}
+      subtitle={<Subtitle text={subtitle} waiting={waiting} />}
+      trailing={
+        <span className="flex flex-col items-end">
+          <Amount paisa={amount} size="sm" tone="neutral" currency={currency} roll={false} />
+          <span className="text-[12px] text-muted">
+            {effect === 0 ? (
+              "not involved"
+            ) : (
+              <>
+                {effect > 0 ? "you lent " : "you borrowed "}
+                <Amount
+                  paisa={Math.abs(effect)}
+                  size="sm"
+                  tone={effect > 0 ? "positive" : "negative"}
+                  currency={currency}
+                  roll={false}
+                  className="text-[12px]"
+                />
+              </>
+            )}
+          </span>
+        </span>
+      }
+      onSelect={() => onSelect(id)}
+    />
   );
-}
+});
+
+const PaymentRow = memo(function PaymentRow({
+  id,
+  enter,
+  title,
+  subtitle,
+  waiting,
+  amount,
+  currency,
+  onSelect,
+}: RowProps) {
+  return (
+    <ListRow
+      enter={enter}
+      leading={
+        <span
+          aria-hidden
+          className="flex size-8 items-center justify-center rounded-full bg-primary-soft text-primary"
+        >
+          <CheckIcon size={16} />
+        </span>
+      }
+      title={title}
+      subtitle={<Subtitle text={subtitle} waiting={waiting} />}
+      trailing={<Amount paisa={amount} size="sm" tone="neutral" currency={currency} roll={false} />}
+      onSelect={() => onSelect(id)}
+    />
+  );
+});

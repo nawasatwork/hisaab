@@ -7,12 +7,12 @@ import { getSessionUser } from "@/server/session";
 import { applyOp, readChanges, refusal } from "@/server/sync-store";
 import {
   PULL_PAGE_SIZE,
-  pushBodySchema,
   SYNC_HEADER,
   SYNC_PROTOCOL,
   type OpResult,
   type PushResponse,
 } from "@/sync/protocol";
+import { pushBodySchema } from "@/sync/schemas";
 
 /**
  * Offline sync (ADR 0012).

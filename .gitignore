@@ -55,3 +55,9 @@ next-env.d.ts
 
 # Sign-in codes written by EMAIL_TRANSPORT=file
 /.mail
+
+# built from src/pwa/sw.ts by scripts/build-sw.ts
+/public/sw.js
+
+# Lighthouse seed session (scripts/perf/seed.ts): throwaway account, local only
+/.perf/

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AvatarStack } from "@/components/ui/avatar-stack";
 import { ToastProvider } from "@/components/ui/toast";
 import { getSessionUser } from "@/server/session";
+import { InstallAppButton } from "./install-app-button";
 import { SignOutButton } from "./sign-out-button";
 
 export default function GroupsLayout({ children }: LayoutProps<"/groups">) {
@@ -39,6 +40,7 @@ async function Account() {
       <div className="absolute right-0 mt-2 w-60 rounded-card bg-surface p-2 shadow-float">
         <p className="truncate px-3 pt-2 font-medium">{user.name}</p>
         <p className="truncate px-3 pb-2 text-sm text-muted">{user.email}</p>
+        <InstallAppButton />
         <SignOutButton />
       </div>
     </details>
