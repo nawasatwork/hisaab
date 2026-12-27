@@ -94,6 +94,12 @@ describe("deleting your account", () => {
     expect(
       await count(`select count(*) from internal.rate_limits where key like '%' || $1`, email),
     ).toBe(0);
+    expect(
+      await count(
+        `select count(*) from internal.rate_limit_hits where key_hash = sha256(convert_to('otp:email:' || $1, 'UTF8'))`,
+        email,
+      ),
+    ).toBe(0);
     expect(await member(g.memberMemberId)).toMatchObject({
       user_id: null,
       display_name: "Former member",
