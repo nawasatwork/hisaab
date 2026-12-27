@@ -19,7 +19,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { loadEnvConfig } from "@next/env";
 
 const PG = "postgres:17-alpine";
 const AGE = "alpine:3.21";
@@ -34,7 +33,7 @@ function timed<T>(name: string, fn: () => T): T {
   const result = fn();
   const seconds = (performance.now() - start) / 1000;
   steps.push({ name, seconds });
-  console.log(`  ✓ ${name} (${seconds.toFixed(1)} s)`);
+  console.warn(`  ✓ ${name} (${seconds.toFixed(1)} s)`);
   return result;
 }
 
@@ -91,10 +90,12 @@ function main() {
   let keyFile = arg("key") ? resolve(arg("key")!) : undefined;
   let backup = arg("file") ? resolve(arg("file")!) : undefined;
 
-  console.log(`Restore drill${selfTest ? " (self-test, local data, throwaway key)" : ""}\n`);
+  console.warn(`Restore drill${selfTest ? " (self-test, local data, throwaway key)" : ""}\n`);
   try {
     if (selfTest) {
-      loadEnvConfig(process.cwd());
+      try {
+        process.loadEnvFile(".env.local");
+      } catch {}
       const url = process.env.DATABASE_URL;
       if (!url) throw new Error("DATABASE_URL isn't set (.env.local)");
       // The container reaches the host's database through host.docker.internal.
@@ -157,7 +158,6 @@ function main() {
     const encryptedKb = Math.round(statSync(backup).size / 1024);
 
     // Decrypt into the work folder; the key folder is mounted read-only.
-    const plain = join(work, "restore.dump");
     timed("decrypt", () =>
       age(
         [`${dirname(keyFile!)}:/k:ro`, `${dirname(backup!)}:/in:ro`, `${work}:/out`],
@@ -259,7 +259,7 @@ function main() {
 
     const ok = checks.unbalanced === "0" && checks.gaps === "0" && checks.badSplits === "0";
     const total = steps.reduce((s, x) => s + x.seconds, 0);
-    console.log(`
+    console.warn(`
 Backup:      ${encryptedKb} KB encrypted
 Rows:        ${checks.counts}
 Migrations:  ${checks.migrations} applied
