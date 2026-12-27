@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/security/headers";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -6,6 +7,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   async headers() {
     return [
+      {
+        // Every response (ADR 0014, docs/security.md).
+        source: "/:path*",
+        headers: securityHeaders(process.env),
+      },
       {
         // The service worker (ADR 0013): always ask the server, so a new
         // release is noticed on the next check rather than after a cache expires.
