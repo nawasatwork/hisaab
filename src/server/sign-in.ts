@@ -5,6 +5,7 @@ import { toAppError } from "@/db/errors";
 import { codeHandOver, getAuth, SIGN_IN_LIMITS } from "./auth";
 import { sendEmail, signInCodeEmail } from "./email";
 import { clientIp, enforceRateLimit } from "./groups";
+import { log } from "./log";
 
 export type RequestCodeResult = { ok: true } | { ok: false; error: string };
 
@@ -44,7 +45,7 @@ export async function requestSignInCode(rawEmail: string): Promise<RequestCodeRe
   );
   const code = handedOver.at(-1)?.otp;
   if (!code) {
-    console.error("[sign-in] Better Auth did not produce a code");
+    await log.error("sign-in.no-code", new Error("Better Auth did not produce a code"));
     return { ok: false, error: "We couldn't create a code just now. Please try again." };
   }
 
@@ -53,7 +54,7 @@ export async function requestSignInCode(rawEmail: string): Promise<RequestCodeRe
   } catch (error) {
     // The details (e.g. Gmail rejecting our credentials) are for the logs,
     // not the person signing in.
-    console.error("[sign-in] sending the code failed:", error);
+    await log.error("sign-in.send-code", error);
     return {
       ok: false,
       error: "We couldn't send the email right now. Try again in a while, or continue with Google.",

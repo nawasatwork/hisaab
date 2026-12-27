@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Sans_Arabic } from "next/font/google";
 import { Suspense } from "react";
 import { MotionProvider } from "@/components/motion-provider";
+import { ErrorReporting } from "@/monitoring/error-reporting";
 import { AppUpdates } from "@/pwa/app-updates";
 import { ThemeSync } from "@/design/theme";
 import { themeScript } from "@/design/theme-script";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="bg-bg font-sans text-ink antialiased">
         <ThemeSync />
+        <ErrorReporting />
         <MotionProvider>{children}</MotionProvider>
         <Suspense fallback={null}>
           <AppUpdates />

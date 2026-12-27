@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { getPool } from "@/db/client";
 import { serverEnv } from "@/env";
 import { checkRealtime } from "@/server/realtime";
+import { log } from "@/server/log";
 
 /**
  * GET /api/health: is this deployment alive, which build is it, and can it
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
     await getPool().query("SELECT 1");
     dbOk = true;
   } catch (error) {
-    console.error("health: database check failed", error);
+    await log.error("health.database", error);
   }
 
   const dbLatencyMs = Math.round(performance.now() - started);
