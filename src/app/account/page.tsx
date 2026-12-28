@@ -73,8 +73,8 @@ async function AccountDetails() {
         </h2>
         <p className="mt-1 text-[15px] text-muted">
           Your account, email and sign-in go for good. In your groups you become “Former member”:
-          the expenses and payments you were part of stay, so everyone else&apos;s balances still
-          add up.
+          the expenses and payments you were part of stay, with what you wrote in them, so everyone
+          else&apos;s balances still add up.
         </p>
         <DeleteAccount
           email={user.email}

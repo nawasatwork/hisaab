@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-27_
+_Last updated: 2026-12-28_
 
 ## Milestones
 
@@ -13,8 +13,8 @@ _Last updated: 2026-12-27_
 | M4  | Settle up and debt simplification  | **Done**: [PR #8](https://github.com/nawasatwork/hisaab/pull/8) merged 2026-12-23; stale-suggestion fix in a follow-up PR                                     |
 | M5  | Real-time                          | **Done**: [PR #10](https://github.com/nawasatwork/hisaab/pull/10) merged 2026-12-24; connection fixes in a follow-up PR                                       |
 | M6  | Offline-first sync engine          | **Done**: [PR #12](https://github.com/nawasatwork/hisaab/pull/12) merged 2026-12-26                                                                           |
-| M7  | PWA and performance                | In review: branch `m7-pwa-performance`                                                                                                                        |
-| M8  | Production readiness               | Not started                                                                                                                                                   |
+| M7  | PWA and performance                | **Done**: [PR #13](https://github.com/nawasatwork/hisaab/pull/13) merged 2026-12-27                                                                           |
+| M8  | Production readiness               | In review: branch `m8-production-readiness`                                                                                                                   |
 | M9  | Real users and presentation        | Not started                                                                                                                                                   |
 
 ## Live
@@ -120,7 +120,7 @@ Measured locally: 217 unit tests, 100 integration tests, 25 e2e tests on the pro
 - [x] Lighthouse budgets in CI on four pages, two signed in with a seeded busy group
 - [x] Explain-back: [pwa.md](explain/pwa.md)
 - [x] Measured numbers in the README; CI green
-- [ ] Preview verified on a phone (install, airplane-mode launch, update bar after a second deploy); PR approved (tech lead)
+- [x] Preview verified on a phone (install, airplane-mode launch, update bar after a second deploy); PR approved (tech lead)
 
 Measured locally: 256 unit tests, 100 integration tests, 29 e2e tests on the production build (2 workers), all passing.
 
@@ -154,13 +154,33 @@ Accessibility was 1.0 on every page. Blocking time on the busy group varied betw
 - **Live update delivery** (one person saves, the time until the other's screen shows it), local production build and local real-time service, 15 samples: median 73 ms, p90 78 ms, min 63 ms, max 86 ms. Local, so it leaves out the real network. `pnpm perf:live`.
 - **Cold start in production**, from the development laptop in Pakistan: `/api/health` took 2.68 s on the first request after hours idle (1 sample), then 1.66 s, then 0.39–0.57 s warm (4 samples). The database query inside the function took 2 ms. The static home page: 0.30–0.85 s to first byte.
 
+## M8 "done when" checklist
+
+- [x] Sentry (free plan): server errors and browser errors, scrubbed, the browser reporter loaded only when there's an error; error screens (there were none)
+- [x] Structured logs (one JSON line per event); health check reports release and database
+- [x] Vercel Web Analytics, cookieless, without ids or invite tokens (tech lead)
+- [x] Security review with findings fixed: [security.md](security.md) (8 findings fixed, 4 accepted with reasons)
+- [x] Headers and a Content-Security-Policy that keeps static pages static (tech lead); e2e fails on any violation
+- [x] Error alert fires end to end in a test: server and browser errors arrive at a stand-in Sentry in CI (`monitoring.spec.ts`)
+- [x] Data export (JSON, and CSV per group) and account deletion that anonymizes (tech lead)
+- [x] Expand-then-contract with one real example: hashed rate-limit keys ([runbook](runbooks/expand-contract.md)); expand in this release
+- [x] Nightly encrypted backups (tech lead) and a restore drill script; self-test restore OK in 13.4 s
+- [x] Explain-back: [production.md](explain/production.md)
+- [ ] Tech lead setup: Sentry project and alert, `SENTRY_DSN` and `ERROR_DRILL_TOKEN` in Vercel, backup key pair, `BACKUP_DATABASE_URL` secret and `BACKUP_AGE_RECIPIENT` variable, Web Analytics on
+- [ ] Production error alert drill, with times ([runbook](runbooks/error-alert-drill.md))
+- [ ] Restore drill on a real nightly backup, with times ([runbook](runbooks/restore.md))
+- [ ] Contract step (migration 0014) in a follow-up PR once this release is live
+- [ ] CI green, preview verified, PR approved (tech lead)
+
+Measured locally: 286 unit tests, 111 integration tests, 37 e2e tests on the production build (2 workers), all passing. Restore drill self-test (local data, 359 KB encrypted): decrypt 1.8 s, start Postgres 3.4 s, restore 0.8 s, checks 1.1 s, 13.4 s in all including making a key and dumping. The browser's Sentry chunk, fetched only on an error: 24 KB compressed.
+
 ## Decisions
 
-Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). M4: optimal suggestions with a greedy fallback, any member records payments instantly, WhatsApp reminder links ([ADR 0010](adr/0010-settle-up.md)). M5: refresh the page data on a nudge, show who's viewing ([ADR 0011](adr/0011-live-updates.md)). M6: first edit wins; offline while the app is open, opening offline in M7 ([ADR 0012](adr/0012-offline-sync.md)). M7: hand-written service worker, screens you've opened open offline, update bar with Refresh ([ADR 0013](adr/0013-pwa-and-performance.md)). Project constraint: **strictly free**.
+Made: see the [ADR index](adr/README.md). M1: direction C "Jaali" ([ADR 0006](adr/0006-design-direction.md)); native `<dialog>` + Motion for primitives. M2: Better Auth in its own schema and role ([ADR 0007](adr/0007-auth-library-and-sessions.md)); RLS reads, checked functions for writes, claimable ghost members, rate limits in Postgres ([ADR 0008](adr/0008-authorization-model.md)). M3: one currency per group (PKR default), largest remainder with stable order, any active member may edit or delete with full history ([ADR 0009](adr/0009-ledger-and-splits.md)). M4: optimal suggestions with a greedy fallback, any member records payments instantly, WhatsApp reminder links ([ADR 0010](adr/0010-settle-up.md)). M5: refresh the page data on a nudge, show who's viewing ([ADR 0011](adr/0011-live-updates.md)). M6: first edit wins; offline while the app is open, opening offline in M7 ([ADR 0012](adr/0012-offline-sync.md)). M7: hand-written service worker, screens you've opened open offline, update bar with Refresh ([ADR 0013](adr/0013-pwa-and-performance.md)). M8: account deletion anonymizes, encrypted nightly backups in GitHub, a CSP that keeps static pages static, Vercel Web Analytics ([ADR 0014](adr/0014-production-readiness.md)). Project constraint: **strictly free**.
 
 Region: Singapore for Vercel functions (pinned in `vercel.json`) and Neon. Based on a small measurement (see SETUP.md).
 
-Pending (raised at the milestone that needs them): none yet for M8.
+Pending (raised at the milestone that needs them): none yet for M9.
 
 ## Known issues and notes
 
@@ -174,11 +194,11 @@ Pending (raised at the milestone that needs them): none yet for M8.
 - **Fixed in M6: the group screen listed only the latest 200 expenses.** Since M7 the screen shows the latest 50 with "Show earlier"; the device copy has everything, and balances count everything.
 - **Fixed: two people recording the same suggestion at once made two payments.** Recording from a suggestion now refuses if the ledger moved on, and shows fresh suggestions (ADR 0010, decision 4).
 - **Local e2e can stall under 4 parallel workers on a busy machine** (seen 2026-12-24 after a sleep and Docker restart, on `main` too): sign-in requests stop answering and tests time out. With `--workers=2` all pass, and CI passes. Likely the small connection pools (app 3, auth 2) in one local `next start` serving every worker; not measured yet (M8).
-- **No Content-Security-Policy yet.** When M8 adds security headers, `connect-src` must allow the real-time service's `wss://` origin.
+- **The CSP allows inline scripts** (Next's per-request inline data can't be hashed; nonces would make every page dynamic). Everything else is locked down; see security.md.
 - **A removed member's open socket keeps hearing "seq moved" and names for up to ~5 minutes** (until their pass expires and the room next broadcasts). No ledger data is ever sent; their page reads fail at once (RLS).
 - **Flaky e2e fixed:** the invite "1 of 5 used" lookup in `groups.spec.ts` sometimes matched a hidden copy of the previous screen; it's now scoped to `main`. The same fix was applied to "Ayesha invited you" in M5.
 - **Stacked PRs:** #6 merged into #5's branch instead of `main` because head branches aren't deleted on merge; it landed via #7. PRs are no longer stacked.
-- Migrations run in the Vercel build. That's fine while the schema is small. Expand-then-contract practice comes in M8.
+- **Migrations run in the Vercel build, while the previous deployment still serves traffic.** Every migration must keep the live release working: expand, switch, contract a release later ([runbook](runbooks/expand-contract.md)).
 - **Neon's free plan allows 10 branches,** and each PR preview makes one. PR #12's preview failed with "Branch limit reached" until old branches were deleted by hand. Delete old preview branches every few PRs.
 - **An expired session leaves saved screens on the phone** until the next online visit (a redirect forgets them) or someone signs in. They're the same person's data.
 - **"Show earlier" has no e2e test** (seeding 51 expenses through the screen would make the suite slow); the list it shows comes from the same tested state as before.
