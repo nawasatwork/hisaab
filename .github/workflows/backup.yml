@@ -1,0 +1,80 @@
+name: Nightly backup
+
+# ADR 0014, decision 2. A full dump of the production database, encrypted
+# with the tech lead's public key (age) before it's stored, kept 30 days as
+# a workflow artifact. Only the matching private key, kept offline, can read
+# it: the repository is public, so an unencrypted dump must never exist
+# outside the runner. Restore: docs/runbooks/restore.md.
+#
+# Needs:
+#   secrets.BACKUP_DATABASE_URL   production connection string (Neon, owner role)
+#   vars.BACKUP_AGE_RECIPIENT     the age public key, "age1..."
+#
+# A failed scheduled run sends GitHub's failure email: that's the alert.
+
+on:
+  schedule:
+    # 21:30 UTC = 02:30 in Pakistan, when nobody's adding expenses.
+    - cron: "30 21 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Dump, encrypt, store
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Never from a fork or a pull request: only this repository's default branch.
+    if: github.repository == 'nawasatwork/hisaab' && github.ref == 'refs/heads/main'
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+    steps:
+      - name: Check configuration
+        run: |
+          test -n "$DATABASE_URL" || { echo "::error::secret BACKUP_DATABASE_URL is not set"; exit 1; }
+          case "$RECIPIENT" in age1*) ;; *) echo "::error::variable BACKUP_AGE_RECIPIENT must be an age public key"; exit 1;; esac
+
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      - name: Dump (Postgres 17 client, matching the server)
+        run: |
+          start=$(date +%s)
+          # Custom format: compressed, and pg_restore can pick tables. Piped
+          # straight into age: the plain dump never touches the disk.
+          docker run --rm -e DATABASE_URL postgres:17-alpine \
+            sh -c 'pg_dump --format=custom --compress=9 --no-owner "$DATABASE_URL"' \
+            | age --recipient "$RECIPIENT" --output backup.dump.age
+          echo "DUMP_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      - name: Check it's not empty
+        run: |
+          size=$(stat -c %s backup.dump.age)
+          echo "BACKUP_BYTES=$size" >> "$GITHUB_ENV"
+          # An empty database still dumps to several KB; anything smaller failed.
+          test "$size" -gt 4096 || { echo "::error::backup is only $size bytes"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hisaab-db-${{ github.run_id }}
+          path: backup.dump.age
+          retention-days: 30
+          if-no-files-found: error
+          # Already compressed and encrypted.
+          compression-level: 0
+
+      - name: Summary
+        run: |
+          {
+            echo "### Backup"
+            echo "- Encrypted size: $(( BACKUP_BYTES / 1024 )) KB"
+            echo "- Dump and encrypt: ${DUMP_SECONDS} s"
+            echo "- Kept until: $(date -u -d '+30 days' +%Y-%m-%d)"
+          } >> "$GITHUB_STEP_SUMMARY"

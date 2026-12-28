@@ -5,6 +5,7 @@ import { withUser } from "@/db/with-user";
 import { serverEnv } from "@/env";
 import type { ChangeKind, PublishBody } from "@/lib/realtime/protocol";
 import { nowSeconds, PUBLISH_TTL_SECONDS, signPass } from "@/lib/realtime/token";
+import { log } from "./log";
 
 /**
  * Announce that a group changed (ADR 0011), after the response is sent.
@@ -22,9 +23,9 @@ export function announceChange(groupId: string, kind: ChangeKind, userId: string
       // Read after the write committed, so it's at least the write's own seq.
       const seq = kind === "ledger" ? await latestSeq(userId, groupId) : 0;
       const status = await publish(groupId, { kind, seq });
-      if (status !== 204) console.warn(`realtime publish answered ${status}`);
+      if (status !== 204) log.warn("realtime.publish.refused", { groupId, kind, status });
     } catch (error) {
-      console.warn("realtime publish failed", error);
+      log.warn("realtime.publish.failed", { groupId, kind }, error);
     }
   });
 }

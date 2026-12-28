@@ -3,6 +3,7 @@ import { PUSH_BATCH_SIZE, type Op, type RejectKind } from "./protocol";
 import { applyPage, type GroupSnapshot, type OutboxItem } from "./state";
 import type { SyncStore } from "./store";
 import type { FailReason, Transport } from "./transport";
+import { reportClientError } from "@/monitoring/client";
 
 /**
  * The device's sync engine (ADR 0005, ADR 0012). One per signed-in browser
@@ -302,6 +303,7 @@ export class SyncEngine {
       } catch (error) {
         // A bug, not the network: keep the queue, try again later.
         console.error("sync: run failed", error);
+        reportClientError(error, "sync.run");
         this.retryLater(groupId);
       } finally {
         if (g.running === next) g.running = null;

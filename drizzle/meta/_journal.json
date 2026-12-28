@@ -85,6 +85,20 @@
       "when": 1798124740771,
       "tag": "0011_stale_check_ignores_own_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798395465117,
+      "tag": "0012_account_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798399359434,
+      "tag": "0013_rate_limit_key_hash_expand",
+      "breakpoints": true
     }
   ]
 }

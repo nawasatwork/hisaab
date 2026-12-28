@@ -199,10 +199,18 @@ export async function clientIp(): Promise<string> {
   return forwarded?.split(",")[0]?.trim() || "unknown";
 }
 
-/** Fixed-window limit backed by app.hit_rate_limit; throws a friendly AppError. */
+/** The stored form of a rate-limit key: its SHA-256, so emails and IPs never reach the database. */
+export function rateLimitKeyHash(key: string): Buffer {
+  return createHash("sha256").update(key, "utf8").digest();
+}
+
+/**
+ * Fixed-window limit backed by app.hit_rate_limit_hashed; throws a friendly
+ * AppError. The key is hashed here, before it leaves the app (drizzle/0013).
+ */
 export async function enforceRateLimit(key: string, windowSeconds: number, max: number) {
   const { rows } = await getDb().execute<{ ok: boolean }>(
-    sql`select app.hit_rate_limit(${key}, ${windowSeconds}, ${max}) as ok`,
+    sql`select app.hit_rate_limit_hashed(${rateLimitKeyHash(key)}, ${windowSeconds}, ${max}) as ok`,
   );
   if (rows[0]?.ok !== true) {
     throw new AppError(
