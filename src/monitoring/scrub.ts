@@ -16,8 +16,17 @@ import type { ErrorEvent } from "@sentry/core";
 const EMAIL = /[^\s@"'<>()]+@[^\s@"'<>()]+\.[a-z]{2,}/gi;
 const DIGITS = /\d{5,}/g;
 
+/**
+ * Drizzle's "Failed query" errors end with the query's parameters, which
+ * are whatever someone typed (descriptions, names, emails). Never keep them.
+ */
+const QUERY_PARAMS = /\nparams:[\s\S]*$/;
+
 export function maskText(text: string): string {
-  return text.replace(EMAIL, "[email]").replace(DIGITS, "[number]");
+  return text
+    .replace(QUERY_PARAMS, "\nparams: [removed]")
+    .replace(EMAIL, "[email]")
+    .replace(DIGITS, "[number]");
 }
 
 /** A URL without its query string or fragment (invite tokens, `next=`, search). */

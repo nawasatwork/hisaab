@@ -30,7 +30,8 @@ function describe(error: unknown): NonNullable<LogLine["error"]> {
       name: error.name,
       message: maskText(error.message),
     };
-    if (error.stack) described.stack = error.stack;
+    // The stack starts with the message again: mask that copy too.
+    if (error.stack) described.stack = error.stack.replace(error.message, described.message);
     return described;
   }
   return { name: "NonError", message: maskText(String(error)) };

@@ -49,6 +49,11 @@ test("the policy blocks nothing the app needs", async ({ page, browser }) => {
       bilalViolations.push(m.text());
   });
 
+  // The session cookie: scripts can't read it, other sites' requests don't carry it.
+  const session = (await page.context().cookies()).find((c) => /session_token$/.test(c.name));
+  expect(session?.httpOnly).toBe(true);
+  expect(session?.sameSite).toBe("Lax");
+
   // The live connection to the real-time service is allowed.
   await expect(page.getByText("Bilal is viewing")).toBeVisible();
   await addExpense(page, "Samosa", "240");

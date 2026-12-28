@@ -70,6 +70,12 @@ describe("what an error report may carry", () => {
     expect(out.exception?.values?.[0]?.stacktrace?.frames).toEqual([{ filename: "a.js" }]);
   });
 
+  it("drops a failed query's parameters: they're what someone typed", () => {
+    expect(
+      maskText("Failed query: select app.add_expense($1, $2)\nparams: Biryani at Ayesha's,150000"),
+    ).toBe("Failed query: select app.add_expense($1, $2)\nparams: [removed]");
+  });
+
   it("masks emails and long numbers in free text", () => {
     expect(maskText("to sana.k+1@mail.example.pk about 0300123456")).toBe(
       "to [email] about [number]",
@@ -131,6 +137,13 @@ describe("structured logs", () => {
       error: { name: "Error", message: "for [email]" },
     });
     expect(JSON.parse(JSON.stringify(line))).toEqual(line);
+  });
+
+  it("mask the message inside the stack too", () => {
+    const error = new Error("Failed query: x\nparams: Biryani,a@b.co");
+    const line = logLine("error", "q", {}, error);
+    expect(line.error?.stack).not.toContain("Biryani");
+    expect(line.error?.stack).toContain("params: [removed]");
   });
 
   it("can't be overwritten by a field named like the line's own keys", () => {

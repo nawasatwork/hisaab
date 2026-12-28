@@ -126,6 +126,8 @@ export async function renameMember(groupId: string, memberId: string, _: unknown
 
 export async function setMemberRole(groupId: string, memberId: string, role: "admin" | "member") {
   if (!isUuid(memberId)) return { ok: false as const, error: "Member not found." };
+  // A server action's arguments come from the network, whatever their types say.
+  if (role !== "admin" && role !== "member") return { ok: false as const, error: "Choose a role." };
   return groupCall(
     groupId,
     () => (tx) => tx.execute(sql`select app.set_member_role(${memberId}, ${role})`),
